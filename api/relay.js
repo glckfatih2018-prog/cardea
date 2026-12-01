@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   const route = req.query.route;
   const path =
     typeof route === "string" &&
-    /^(?:health|(?:admin|onboarding)\/[a-zA-Z0-9/-]+)$/.test(route)
+    /^(?:health|(?:admin|onboarding)\/[a-zA-Z0-9/-]+|receipt\/[a-f0-9]{64})$/.test(route)
       ? "/api/" + route
       : "";
   if (
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
     new URL(origin).protocol !== "https:" ||
     typeof ip !== "string" ||
     !isIP(ip) ||
-    !/^\/api\/(admin\/|onboarding\/|health(?:\?|$))/.test(path)
+    !/^\/api\/(admin\/|onboarding\/|receipt\/|health(?:\?|$))/.test(path)
   )
     return res.status(503).json({ error: "Gateway unavailable" });
   const time = String(Math.floor(Date.now() / 1000));

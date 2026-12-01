@@ -39,6 +39,10 @@
     {
       "source": "/receive/:path*",
       "destination": "/index.html"
+    },
+    {
+      "source": "/receipt/:path*",
+      "destination": "/index.html"
     }
   ],
   "headers": [
