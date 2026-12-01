@@ -14,6 +14,8 @@ export type PreparedOnboarding = {
   xdr: string;
   expires: number;
   network: string;
+  sponsorship?: "account" | "trustline";
+  asset?: { code: string; issuer: string; sac: string };
 };
 
 /**
@@ -29,6 +31,29 @@ export function validatePreparedOnboarding(
   at = Math.floor(Date.now() / 1000),
 ): void {
   const profile = parseNetworkInfo(network);
+  const accountOnly = prepared?.sponsorship === "account";
+  if (
+    prepared?.sponsorship &&
+    !["account", "trustline"].includes(prepared.sponsorship)
+  )
+    throw new Error("Unexpected onboarding transaction");
+  if (accountOnly && prepared.asset)
+    throw new Error("Unexpected onboarding transaction");
+  let asset: Asset | undefined;
+  if (!accountOnly) {
+    if (prepared.asset) {
+      if (
+        !/^[A-Za-z0-9]{1,12}$/.test(prepared.asset.code) ||
+        prepared.asset.code.toUpperCase() === "USDC" ||
+        !StrKey.isValidEd25519PublicKey(prepared.asset.issuer) ||
+        !StrKey.isValidContract(prepared.asset.sac)
+      )
+        throw new Error("Unexpected onboarding transaction");
+      asset = new Asset(prepared.asset.code, prepared.asset.issuer);
+      if (asset.contractId(profile.passphrase) !== prepared.asset.sac)
+        throw new Error("Unexpected onboarding transaction");
+    } else asset = new Asset("USDC", profile.issuer);
+  }
   if (
     !prepared ||
     typeof prepared.xdr !== "string" ||
@@ -61,12 +86,15 @@ export function validatePreparedOnboarding(
     throw new Error("Unexpected onboarding transaction");
 
   const ops = tx.operations as Array<Record<string, any>>;
-  if (ops.length !== 3 && ops.length !== 4)
+  if (
+    ops.length !==
+    (accountOnly ? 3 : ops.some((op) => op.type === "createAccount") ? 4 : 3)
+  )
     throw new Error("Unexpected onboarding transaction");
-  const [begin, maybeCreate, change, end] =
-    ops.length === 4
-      ? [ops[0], ops[1], ops[2], ops[3]]
-      : [ops[0], null, ops[1], ops[2]];
+  const begin = ops[0],
+    maybeCreate = ops[1]?.type === "createAccount" ? ops[1] : null,
+    change = accountOnly ? null : ops[maybeCreate ? 2 : 1],
+    end = ops[ops.length - 1];
   const sponsor = begin?.source;
   if (
     begin?.type !== "beginSponsoringFutureReserves" ||
@@ -79,12 +107,14 @@ export function validatePreparedOnboarding(
         maybeCreate.source !== sponsor ||
         maybeCreate.destination !== recipient ||
         maybeCreate.startingBalance !== "0.0000000")) ||
-    change?.type !== "changeTrust" ||
-    change.source !== recipient ||
-    change.limit !== TRUST_LIMIT ||
-    !(change.line instanceof Asset) ||
-    change.line.getCode() !== "USDC" ||
-    change.line.getIssuer() !== profile.issuer ||
+    (accountOnly && !maybeCreate) ||
+    (!accountOnly &&
+      (change?.type !== "changeTrust" ||
+        change.source !== recipient ||
+        change.limit !== TRUST_LIMIT ||
+        !(change.line instanceof Asset) ||
+        change.line.getCode() !== asset!.getCode() ||
+        change.line.getIssuer() !== asset!.getIssuer())) ||
     end?.type !== "endSponsoringFutureReserves" ||
     end.source !== recipient
   )
@@ -107,14 +137,15 @@ export function validatePreparedOnboarding(
         startingBalance: "0",
       }),
     );
-  const rebuilt = expected
-    .addOperation(
+  if (asset)
+    expected = expected.addOperation(
       Operation.changeTrust({
         source: recipient,
-        asset: new Asset("USDC", profile.issuer),
+        asset,
         limit: TRUST_LIMIT,
       }),
-    )
+    );
+  const rebuilt = expected
     .addOperation(Operation.endSponsoringFutureReserves({ source: recipient }))
     .setTimebounds(0, prepared.expires)
     .build();

@@ -4,11 +4,13 @@ import {
   Keypair,
   Networks,
   Operation,
+  StrKey,
   Transaction,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 import { timingSafeEqual } from "node:crypto";
 import { TESTNET, type NetworkProfile, usdc } from "./network.ts";
+import type { PoolAsset } from "./model.ts";
 // Testnet compatibility constants. Production paths (service, signer, chain)
 // receive the resolved profile explicitly; these are only the defaults used by
 // local fixtures and the testnet harness.
@@ -39,11 +41,39 @@ export type BuildInput = {
   recipient: string;
   expires: number;
   trustlineOnly?: boolean;
+  accountOnly?: boolean;
+  asset?: PoolAsset;
 };
+export function verifiedAsset(
+  candidate: PoolAsset,
+  profile: NetworkProfile,
+): Asset {
+  if (
+    !candidate ||
+    !/^[A-Za-z0-9]{1,12}$/.test(candidate.code) ||
+    candidate.code.toUpperCase() === "USDC" ||
+    !StrKey.isValidEd25519PublicKey(candidate.issuer) ||
+    !StrKey.isValidContract(candidate.sac)
+  )
+    throw new Error("Invalid Classic asset identity");
+  const asset = new Asset(candidate.code, candidate.issuer);
+  if (asset.contractId(profile.passphrase) !== candidate.sac)
+    throw new Error("SAC address does not match asset and network");
+  return asset;
+}
+export function poolAsset(
+  asset: PoolAsset | undefined,
+  profile: NetworkProfile,
+) {
+  return asset ? verifiedAsset(asset, profile) : usdc(profile);
+}
 export function onboarding(
   i: BuildInput,
   profile: NetworkProfile = TESTNET,
 ): Transaction {
+  if (i.accountOnly && (i.trustlineOnly || i.asset))
+    throw new Error("Invalid account-only template");
+  const asset = i.accountOnly ? undefined : poolAsset(i.asset, profile);
   let builder = new TransactionBuilder(new Account(i.channel, i.sequence), {
     fee: "0",
     networkPassphrase: profile.passphrase,
@@ -61,14 +91,15 @@ export function onboarding(
         startingBalance: "0",
       }),
     );
-  return builder
-    .addOperation(
+  if (asset)
+    builder = builder.addOperation(
       Operation.changeTrust({
         source: i.recipient,
-        asset: usdc(profile),
+        asset,
         limit: TRUST_LIMIT,
       }),
-    )
+    );
+  return builder
     .addOperation(
       Operation.endSponsoringFutureReserves({ source: i.recipient }),
     )
@@ -100,7 +131,7 @@ export function maintenance(
       Operation.revokeTrustlineSponsorship({
         source: i.sponsor,
         account: i.recipient,
-        asset: usdc(profile),
+        asset: poolAsset(i.asset, profile),
       }),
     );
   if (entries.account)
@@ -215,10 +246,11 @@ export function available(
 export function sponsored(
   a: ChainAccount,
   sponsor: string,
-  issuer: string = ISSUER,
+  asset: Asset = USDC,
 ) {
   const t = a.balances.find(
-    (b) => b.asset_code === "USDC" && b.asset_issuer === issuer,
+    (b) =>
+      b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer(),
   );
   const account = a.sponsor === sponsor,
     trustline = t?.sponsor === sponsor;

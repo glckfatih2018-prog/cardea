@@ -8,13 +8,16 @@ import { resolve } from "node:path";
 import { existsSync } from "node:fs";
 import { z } from "zod";
 import { Cardea, Problem } from "./service.ts";
+import { BulkHandover } from "./bulk-handover.ts";
 import { digest, token, passwordMatches } from "./config.ts";
 import { now } from "./model.ts";
+import { recipientReceipt, ReceiptUnavailable } from "./receipt.ts";
 const id = z.string().uuid(),
   publicAddress = z.string().regex(/^G[A-Z2-7]{55}$/),
   amount = z.string().regex(/^\d{1,10}(\.\d{1,7})?$/);
 export async function server(app: Cardea) {
   const f = Fastify({ logger: false, bodyLimit: 32000, trustProxy: false });
+  const bulk = new BulkHandover(app);
   const identities = new WeakMap<object, string>();
   // Bound expensive password work across client IPs as well as per IP.
   let passwordChecksInFlight = 0;
@@ -98,6 +101,20 @@ export async function server(app: Cardea) {
   // Public, read-only profile metadata: name, passphrase, Horizon, issuer,
   // explorer, faucet. No keys, balances, limits or operational state.
   f.get("/api/onboarding/network", () => app.network());
+  f.get(
+    "/api/receipt/:hash",
+    { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
+    async (req) => {
+      const { hash } = z.object({ hash: z.string() }).parse(req.params);
+      try {
+        return await recipientReceipt(app, hash);
+      } catch (error) {
+        if (error instanceof ReceiptUnavailable)
+          throw new Problem(404, "Receipt unavailable");
+        throw error;
+      }
+    },
+  );
   f.post(
     "/api/admin/login",
     { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } },
@@ -107,7 +124,9 @@ export async function server(app: Cardea) {
         .strict()
         .parse(req.body);
       const started = Date.now();
-      passwordCheckStarts = passwordCheckStarts.filter((t) => t > started - 60000);
+      passwordCheckStarts = passwordCheckStarts.filter(
+        (t) => t > started - 60000,
+      );
       if (passwordChecksInFlight >= 2 || passwordCheckStarts.length >= 20)
         throw new Problem(429, "Too many login attempts; retry later");
       passwordCheckStarts.push(started);
@@ -170,6 +189,15 @@ export async function server(app: Cardea) {
         sponsor: publicAddress,
         cap: amount,
         feeCap: amount,
+        accountOnly: z.boolean().optional(),
+        asset: z
+          .object({
+            code: z.string().min(1).max(12),
+            issuer: publicAddress,
+            sac: z.string().regex(/^C[A-Z2-7]{55}$/),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .parse(req.body);
@@ -180,6 +208,7 @@ export async function server(app: Cardea) {
       b.feeCap,
       b.description,
       b.participantLimit,
+      { accountOnly: b.accountOnly, asset: b.asset },
     );
   });
   f.post("/api/admin/pools/:id/profile", async (req) => {
@@ -242,6 +271,29 @@ export async function server(app: Cardea) {
         .parse(req.body);
     return app.maintenance(p.id, b.recipient, b.target);
   });
+  f.post("/api/admin/bulk-handovers", async (req) => {
+    const b = z
+      .object({
+        key: z.string().min(16).max(100),
+        pools: z
+          .array(z.object({ id, target: publicAddress }).strict())
+          .min(1)
+          .max(20),
+      })
+      .strict()
+      .parse(req.body);
+    return bulk.create(b.key, b.pools);
+  });
+  f.get("/api/admin/bulk-handovers", () => bulk.list());
+  f.get("/api/admin/bulk-handovers/:id", (req) =>
+    bulk.status(z.object({ id }).parse(req.params).id),
+  );
+  f.post("/api/admin/bulk-handovers/:id/pause", (req) =>
+    bulk.pause(z.object({ id }).parse(req.params).id),
+  );
+  f.post("/api/admin/bulk-handovers/:id/resume", (req) =>
+    bulk.resume(z.object({ id }).parse(req.params).id),
+  );
   f.post(
     "/api/onboarding/prepare",
     { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
@@ -289,7 +341,11 @@ export async function server(app: Cardea) {
       if (req.method !== "GET") return reply.code(405).send();
       if (/^\/(docs|receive|organization)(\/|$)/.test(req.url.split("?")[0]))
         return reply.sendFile("index.html");
-      if (req.url === "/app" || req.url.startsWith("/onboard/"))
+      if (
+        req.url === "/app" ||
+        req.url.startsWith("/onboard/") ||
+        /^\/receipt(?:\/[a-f0-9]{64})?$/.test(req.url.split("?")[0])
+      )
         return reply.sendFile("index.html");
       return reply.code(404).send({ error: "Not found" });
     });

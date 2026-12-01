@@ -10,7 +10,6 @@ import { Store } from "../src/db.ts";
 import { Cardea } from "../src/service.ts";
 import {
   NETWORK,
-  ISSUER,
   hex,
   units,
   xlm,
@@ -102,9 +101,12 @@ export class FakeChain implements Chain {
         a.subentry_count++;
         a.num_sponsored++;
         a.balances.push({
-          asset_type: "credit_alphanum4",
-          asset_code: "USDC",
-          asset_issuer: ISSUER,
+          asset_type:
+            op.line.getCode().length <= 4
+              ? "credit_alphanum4"
+              : "credit_alphanum12",
+          asset_code: op.line.getCode(),
+          asset_issuer: op.line.getIssuer(),
           balance: "0.0000000",
           sponsor: target,
         });
@@ -120,7 +122,16 @@ export class FakeChain implements Chain {
         if (target) this.accounts.get(target)!.num_sponsoring += amount;
         else a.num_sponsored -= amount;
         if (amount === 2) a.sponsor = target;
-        else a.balances.find((b) => b.asset_code === "USDC")!.sponsor = target;
+        else {
+          const line = op.asset;
+          const balance = a.balances.find(
+            (b) =>
+              b.asset_code === line.getCode() &&
+              b.asset_issuer === line.getIssuer(),
+          );
+          if (!balance) throw new Error("Trustline not found");
+          balance.sponsor = target;
+        }
       }
     }
     const payer = this.accounts.get(outer.feeSource)!.balances[0];
