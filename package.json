@@ -33,6 +33,7 @@
     "@stellar/freighter-api": "6.0.1",
     "@stellar/stellar-sdk": "17.4.0",
     "fastify": "5.12.8",
+    "maxmind": "5.1.0",
     "pg": "8.23.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",

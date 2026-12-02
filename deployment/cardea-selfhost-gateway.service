@@ -1,0 +1,28 @@
+[Unit]
+Description=Cardea public testnet self-hosted signed API gateway
+After=network-online.target cardea-public-testnet-api.service
+Wants=network-online.target
+Requires=cardea-public-testnet-api.service
+
+[Service]
+Type=simple
+User=cardea-gateway
+Group=cardea-gateway
+WorkingDirectory=/opt/cardea-gateway
+Environment=CARDEA_RELAY_SECRET_FILE=/etc/cardea-gateway/relay-secret
+Environment=CARDEA_GEOIP_DB=/opt/cardea-gateway/dbip-country-lite-2026-12.mmdb
+ExecStart=/usr/bin/node /opt/cardea-gateway/deployment/selfhost-gateway.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
