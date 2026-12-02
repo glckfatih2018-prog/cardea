@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-01",
+  "deployment": "https://stage.cardea.website",
+  "network": "testnet",
+  "releaseCommit": "47fbade54cf8bf5e15483f41f6edd6e3cf9a3600",
+  "checks": {
+    "https": true,
+    "apiHealth": { "ready": true, "network": "testnet" },
+    "accountOnlyPool": {
+      "id": "e94e8376-b0f6-4bdb-a8c0-dcd5440ffad0",
+      "name": "Stage Account Start",
+      "participants": 1,
+      "participantLimit": 2
+    },
+    "recipient": "GBR2OMV53WKWGYLC2F6OIIKK6BPQDWMUF3ZN5APMSGXG4F3AZOLGQ5AU",
+    "transaction": "01ca2bdd261a17896a3eddf2ad96adf9accdee99805d05e38adaf9f3c26d7d8e",
+    "transactionUrl": "https://horizon-testnet.stellar.org/transactions/01ca2bdd261a17896a3eddf2ad96adf9accdee99805d05e38adaf9f3c26d7d8e",
+    "receiptState": "successful",
+    "transactionLedger": 6024883,
+    "observedLedger": 6024886
+  },
+  "limits": [
+    "The recipient signature was created by a disposable test key, not by a human wallet click-through.",
+    "This is a separate testnet installation. It does not migrate or activate the existing mainnet pools or signer."
+  ]
+}

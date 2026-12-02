@@ -13,6 +13,7 @@ import {
   type Pool,
   type Intent,
   type PoolListing,
+  type PoolAsset,
   type Sponsorship,
   type Entries,
   participation,
@@ -43,6 +44,8 @@ import {
   hex,
   units,
   address,
+  poolAsset,
+  verifiedAsset,
 } from "./stellar.ts";
 export class Problem extends Error {
   constructor(
@@ -210,8 +213,21 @@ export class Cardea {
     feeCap: string,
     description = "",
     participantLimit: number | null = 50,
+    options: { accountOnly?: boolean; asset?: PoolAsset } = {},
   ) {
     this.validateProfile(name, description, participantLimit);
+    ensure(
+      !options.accountOnly || !options.asset,
+      "Account-only pool cannot select an asset",
+      400,
+    );
+    if (options.asset) {
+      try {
+        verifiedAsset(options.asset, this.networkProfile);
+      } catch {
+        throw new Problem(400, "Invalid Classic asset identity or SAC address");
+      }
+    }
     ensure(this.config.sponsors.includes(sponsor), "Unknown sponsor", 400);
     const c = units(cap),
       f = units(feeCap);
@@ -230,6 +246,8 @@ export class Cardea {
         description: description.trim(),
         participantLimit,
         sponsor,
+        ...(options.accountOnly ? { accountOnly: true } : {}),
+        ...(options.asset ? { asset: options.asset } : {}),
         cap: c.toString(),
         feeCap: f.toString(),
         status: "PAUSED",
@@ -274,7 +292,8 @@ export class Cardea {
         this.healthy(s);
         ensure(acc && payer, "Fund sponsor and fee payer first");
         ensure(
-          available(acc!, BigInt(snap.reserve)) >= 3n * BigInt(snap.reserve),
+          available(acc!, BigInt(snap.reserve)) >=
+            BigInt(p.accountOnly ? 2 : 3) * BigInt(snap.reserve),
           "Sponsor capacity insufficient",
         );
         ensure(
@@ -468,6 +487,8 @@ export class Cardea {
       ...counts,
       participantLimit: limit,
       availability,
+      sponsorship: p.accountOnly ? "account" : "trustline",
+      ...(p.asset ? { asset: p.asset } : {}),
     };
   }
   async directory(id?: string) {
@@ -692,18 +713,21 @@ export class Cardea {
             this.channelAccount(selected, snap, state),
           ]);
           const claims = state.pools.flatMap((pool) =>
-            pool.sponsorships.filter(
-              (r) => r.recipient === recipient && r.units > 0,
-            ),
+            pool.sponsorships
+              .filter((r) => r.recipient === recipient && r.units > 0)
+              .map((r) => ({
+                r,
+                asset: poolAsset(pool.asset, this.networkProfile),
+              })),
           );
           if (
             claims.some(
-              (r) =>
+              ({ r, asset }) =>
                 unitsOf(
                   intersectEntries(
                     entriesOf(r.units),
                     user
-                      ? sponsored(user, r.sponsor, this.networkProfile.issuer)
+                      ? sponsored(user, r.sponsor, asset)
                       : { account: false, trustline: false },
                   ),
                 ) < r.units,
@@ -713,11 +737,11 @@ export class Cardea {
             // release confirmed reserve from a coherent ledger and sponsor count.
             const start = await this.chain.snapshot();
             ensure(
-              claims.every((r) => start.ledger >= r.ledger),
+              claims.every(({ r }) => start.ledger >= r.ledger),
               "Ledger confirmation unavailable; retry",
             );
             const sponsors = [
-              ...new Set([...claims.map((r) => r.sponsor), p.sponsor]),
+              ...new Set([...claims.map(({ r }) => r.sponsor), p.sponsor]),
             ];
             const [recipientRead, sponsorReads] = await Promise.all([
               this.chain.accountWithLedger(recipient),
@@ -742,16 +766,16 @@ export class Cardea {
             const accounts = new Map(sponsorReads);
             acc = accounts.get(p.sponsor)!.account;
             for (const sponsor of sponsors) {
-              const owned = claims.filter((r) => r.sponsor === sponsor);
+              const owned = claims.filter(({ r }) => r.sponsor === sponsor);
               const decrease = owned.reduce(
-                (n, r) =>
+                (n, { r, asset }) =>
                   n +
                   r.units -
                   unitsOf(
                     intersectEntries(
                       entriesOf(r.units),
                       user
-                        ? sponsored(user, r.sponsor, this.networkProfile.issuer)
+                        ? sponsored(user, r.sponsor, asset)
                         : { account: false, trustline: false },
                     ),
                   ),
@@ -777,14 +801,17 @@ export class Cardea {
               );
             }
           }
-          if (user) {
+          if (p.accountOnly)
+            ensure(!user, "Account-only pool requires a new wallet", 409);
+          if (user && !p.accountOnly) {
+            const asset = poolAsset(p.asset, this.networkProfile);
             ensure(
               !user.balances.some(
                 (b) =>
-                  b.asset_code === "USDC" &&
-                  b.asset_issuer === this.networkProfile.issuer,
+                  b.asset_code === asset.getCode() &&
+                  b.asset_issuer === asset.getIssuer(),
               ),
-              "Your USDC trustline already exists",
+              "This asset trustline already exists",
             );
             ensure(
               (user.signers.find((k) => k.key === recipient)?.weight ?? 0) >=
@@ -810,15 +837,18 @@ export class Cardea {
           );
           ensure(channel, "All channels busy; retry later", 429);
           ensure(acc && payer && ch, "Funding unavailable");
-          const cost = (trustlineOnly ? 1n : 3n) * BigInt(snap.reserve),
-            fee = BigInt(this.config.baseFee * (trustlineOnly ? 4 : 5));
+          const cost =
+              BigInt(p!.accountOnly ? 2 : trustlineOnly ? 1 : 3) *
+              BigInt(snap.reserve),
+            fee = BigInt(
+              this.config.baseFee * (p!.accountOnly || trustlineOnly ? 4 : 5),
+            );
           ensure(
             snap.baseFee <= this.config.baseFee,
             "Network fee exceeds configured policy",
           );
-          // The recipient was observed without a USDC trustline (and possibly
-          // without an account). Any older record still claiming such an entry is
-          // stale; release it before reserving so the new entry is not double-booked.
+          // The selected entry was absent in the coherent account observation.
+          // Release stale claims before reserving the new entry.
           this.reconcileRecipient(s, recipient, user, audit);
           this.capacity(s, p!, snap, acc!, payer!, cost, fee);
           const id = randomUUID(),
@@ -828,6 +858,8 @@ export class Cardea {
           const tx = onboarding(
             {
               trustlineOnly,
+              accountOnly: p!.accountOnly,
+              asset: p!.asset,
               channel: channel!,
               sequence: ch!.sequence,
               sponsor: p!.sponsor,
@@ -843,6 +875,8 @@ export class Cardea {
             sponsor: p!.sponsor,
             kind: "onboard",
             trustlineOnly,
+            ...(p!.accountOnly ? { accountOnly: true } : {}),
+            ...(p!.asset ? { asset: p!.asset } : {}),
             ...(publicPoolId
               ? { admission: "public" as const, clientHash }
               : {}),
@@ -879,6 +913,10 @@ export class Cardea {
             xdr: i.unsigned,
             expires,
             network: this.networkProfile.passphrase,
+            sponsorship: p!.accountOnly
+              ? ("account" as const)
+              : ("trustline" as const),
+            ...(p!.asset ? { asset: p!.asset } : {}),
           };
         },
       );
@@ -939,6 +977,8 @@ export class Cardea {
         kind: "onboard",
         network: this.networkProfile.passphrase,
         trustlineOnly: i.trustlineOnly,
+        accountOnly: i.accountOnly,
+        asset: i.asset,
         sponsor: i.sponsor,
         recipient: i.recipient,
         channel: i.channel,
@@ -998,7 +1038,36 @@ export class Cardea {
     poolId: string,
     recipient: string,
     target: string | undefined,
+    bulkJobId?: string,
   ) {
+    if (bulkJobId) {
+      const job = (
+        s as State & {
+          bulkHandovers?: Array<{
+            id: string;
+            state: string;
+            items: Array<{
+              pool: string;
+              recipient: string;
+              target: string;
+              state: string;
+            }>;
+          }>;
+        }
+      ).bulkHandovers?.find((j) => j.id === bulkJobId);
+      ensure(
+        job?.state === "running" &&
+          !!job.items.find(
+            (item) =>
+              item.pool === poolId &&
+              item.recipient === recipient &&
+              item.target === target &&
+              item.state === "preparing",
+          ),
+        "Bulk handover paused or item changed",
+        409,
+      );
+    }
     const p = this.pool(s, poolId);
     ensure(!s.haltReason, s.haltReason ?? "Halted");
     if (target && this.networkProfile.name === "mainnet")
@@ -1031,6 +1100,17 @@ export class Cardea {
     // other entries of the same wallet under the same sponsor; those are
     // neither revoked nor transferred here.
     const entries = entriesOf(record!.units);
+    const asset = p.asset ?? {
+      code: "USDC",
+      issuer: this.networkProfile.issuer,
+    };
+    const sameTrustline = (q: Pool) => {
+      const other = q.asset ?? {
+        code: "USDC",
+        issuer: this.networkProfile.issuer,
+      };
+      return other.code === asset.code && other.issuer === asset.issuer;
+    };
     // Fail closed on legacy double-booking: another record of any pool for
     // the same recipient and sponsor claiming an entry this record would
     // revoke or transfer would lose that entry without accounting for it.
@@ -1042,7 +1122,10 @@ export class Cardea {
             x.recipient === recipient &&
             x.sponsor === record!.sponsor &&
             x.units > 0 &&
-            unitsOf(intersectEntries(entries, entriesOf(x.units))) > 0,
+            ((entries.account && entriesOf(x.units).account) ||
+              (entries.trustline &&
+                entriesOf(x.units).trustline &&
+                sameTrustline(q))),
         ),
       ),
       "Sponsorship ownership ambiguous",
@@ -1055,7 +1138,12 @@ export class Cardea {
     );
     return { p, record: record!, entries };
   }
-  async maintenance(poolId: string, recipient: string, target?: string) {
+  async maintenance(
+    poolId: string,
+    recipient: string,
+    target?: string,
+    bulkJobId?: string,
+  ) {
     if (target)
       ensure(
         this.config.sponsors.includes(target),
@@ -1069,6 +1157,7 @@ export class Cardea {
           poolId,
           recipient,
           target,
+          bulkJobId,
         );
         const selected = this.config.channels.find(
           (c) => !state.intents.some((i) => i.channel === c && pending(i)),
@@ -1089,6 +1178,7 @@ export class Cardea {
           poolId,
           recipient,
           target,
+          bulkJobId,
         );
         this.supersede(
           s,
@@ -1099,7 +1189,7 @@ export class Cardea {
         const onChain = sponsored(
           user!,
           record.sponsor,
-          this.networkProfile.issuer,
+          poolAsset(p.asset, this.networkProfile),
         );
         ensure(
           unitsOf(entries) > 0 && coversEntries(onChain, entries),
@@ -1159,6 +1249,7 @@ export class Cardea {
             sponsor: record.sponsor,
             recipient,
             expires,
+            asset: p.asset,
           },
           target,
           entries,
@@ -1176,6 +1267,7 @@ export class Cardea {
           expires,
           target,
           entries,
+          asset: p.asset,
           xdr: tx.toXdr(),
         });
         const i: Intent = {
@@ -1200,6 +1292,7 @@ export class Cardea {
           attempts: 0,
           created: now(),
           entries,
+          ...(p.asset ? { asset: p.asset } : {}),
         };
         s.intents.push(i);
         audit({ action: i.kind + ".prepared", intent: i.id, recipient });
@@ -1519,7 +1612,7 @@ export class Cardea {
       p.sponsorships.push({
         recipient: row.recipient,
         sponsor: row.sponsor,
-        units: row.trustlineOnly ? 1 : 3,
+        units: row.accountOnly ? 2 : row.trustlineOnly ? 1 : 3,
         status: "ACTIVE",
         ledger,
       });
@@ -1566,20 +1659,24 @@ export class Cardea {
    * released. Never raises a claim.
    */
   private reconcileRecord(
-    poolId: string,
+    pool: Pool,
     r: Sponsorship,
     account: ChainAccount | null,
     audit: (event: Record<string, unknown>) => void,
   ) {
     const owned = entriesOf(r.units);
     const onChain: Entries = account
-      ? sponsored(account, r.sponsor, this.networkProfile.issuer)
+      ? sponsored(
+          account,
+          r.sponsor,
+          poolAsset(pool.asset, this.networkProfile),
+        )
       : { account: false, trustline: false };
     const actual = unitsOf(intersectEntries(owned, onChain));
     if (actual < r.units) {
       audit({
         action: "sponsorship.external_change",
-        pool: poolId,
+        pool: pool.id,
         recipient: r.recipient,
         before: r.units,
         after: actual,
@@ -1597,7 +1694,7 @@ export class Cardea {
     for (const p of s.pools)
       for (const r of p.sponsorships)
         if (r.recipient === recipient && r.units > 0)
-          this.reconcileRecord(p.id, r, account, audit);
+          this.reconcileRecord(p, r, account, audit);
   }
   /**
    * Exact envelope of sponsor counters while signed envelopes are in flight:
@@ -1614,7 +1711,7 @@ export class Cardea {
     for (const i of s.intents.filter(signed)) {
       const u = i.entries ? unitsOf(i.entries) : unitsOf(ALL_ENTRIES);
       if (i.kind === "onboard" && i.sponsor === sponsor)
-        hi += i.trustlineOnly ? 1 : 3;
+        hi += i.accountOnly ? 2 : i.trustlineOnly ? 1 : 3;
       if (i.kind === "graduate" && i.sponsor === sponsor) lo -= u;
       if (i.kind === "handover") {
         if (i.sponsor === sponsor) lo -= u;
@@ -1684,7 +1781,11 @@ export class Cardea {
               )
                 continue;
               const observed = read.account
-                ? sponsored(read.account, r.sponsor, this.networkProfile.issuer)
+                ? sponsored(
+                    read.account,
+                    r.sponsor,
+                    poolAsset(pool.asset, this.networkProfile),
+                  )
                 : { account: false, trustline: false };
               const decrease =
                 r.units -
@@ -1725,7 +1826,7 @@ export class Cardea {
                 r.units > 0
               ) {
                 if (!touched.has(r.recipient) && confirmed.has(r.sponsor))
-                  this.reconcileRecord(p.id, r, read.account, audit);
+                  this.reconcileRecord(p, r, read.account, audit);
                 if (
                   r.units > 0 &&
                   read.account &&

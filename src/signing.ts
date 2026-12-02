@@ -30,6 +30,11 @@ export const signingRequest = z
     expires: z.number().int(),
     target: z.string().optional(),
     trustlineOnly: z.boolean().optional(),
+    accountOnly: z.boolean().optional(),
+    asset: z
+      .object({ code: z.string(), issuer: z.string(), sac: z.string() })
+      .strict()
+      .optional(),
     entries: z
       .object({ account: z.boolean(), trustline: z.boolean() })
       .strict()
@@ -78,6 +83,8 @@ export function canonicalSigning(
   const build = { ...i, sequence: (BigInt(i.sequence) - 1n).toString() };
   if (i.kind === "onboard") {
     if (i.entries) throw new Error("Unexpected entries");
+    if (i.accountOnly && (i.trustlineOnly || i.asset))
+      throw new Error("Invalid account-only request");
     return verifyRecipient(
       onboarding(build, profile).toXdr(),
       i.xdr,
@@ -85,7 +92,7 @@ export function canonicalSigning(
       profile.passphrase,
     );
   }
-  if (i.trustlineOnly !== undefined)
+  if (i.trustlineOnly !== undefined || i.accountOnly !== undefined)
     throw new Error("Unexpected onboarding mode");
   if (!i.entries || (!i.entries.account && !i.entries.trustline))
     throw new Error("Missing entries");

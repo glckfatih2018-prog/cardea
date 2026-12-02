@@ -27,6 +27,7 @@ test("directory lists public and private pool metadata without invitations or wa
       pendingParticipants: 0,
       participantLimit: 50,
       availability: "open",
+      sponsorship: "trustline",
     });
     assert.equal(rows[1].availability, "paused");
     assert.equal(rows[1].description, "Open for everyone");
@@ -43,6 +44,7 @@ test("directory lists public and private pool metadata without invitations or wa
           "pendingParticipants",
           "participantLimit",
           "availability",
+          "sponsorship",
         ].sort(),
       );
     const json = JSON.stringify(rows);

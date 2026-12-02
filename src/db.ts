@@ -24,6 +24,13 @@ export class Store {
     await this.db.query(
       `CREATE TABLE IF NOT EXISTS cardea_state (id text PRIMARY KEY, data jsonb NOT NULL); CREATE TABLE IF NOT EXISTS cardea_audit (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, namespace text NOT NULL, at timestamptz NOT NULL DEFAULT now(), event jsonb NOT NULL); CREATE TABLE IF NOT EXISTS cardea_archive (namespace text NOT NULL, id text NOT NULL, token_hash text NOT NULL, archived_at timestamptz NOT NULL DEFAULT now(), data jsonb NOT NULL, PRIMARY KEY (namespace, id));`,
     );
+    // Public receipt lookups must not scan an ever-growing archive for every
+    // random hash supplied by an unauthenticated caller.
+    await this.db.query(
+      `CREATE INDEX IF NOT EXISTS cardea_archive_hash_lookup ON cardea_archive(namespace, (data->>'hash'));
+       CREATE INDEX IF NOT EXISTS cardea_archive_inner_hash_lookup ON cardea_archive(namespace, (data->>'innerHash'));
+       CREATE INDEX IF NOT EXISTS cardea_archive_landed_hash_lookup ON cardea_archive(namespace, (data->>'landedHash'));`,
+    );
     await this.db.query(
       "INSERT INTO cardea_state VALUES ($1,$2) ON CONFLICT DO NOTHING",
       [this.namespace, initial(this.network)],

@@ -19,6 +19,13 @@ test("explicit Vercel rewrite relays nested login with authenticated identity an
     calls++;
     const url = new URL(input);
     assert.equal(url.origin, "https://backend.example");
+    if (url.pathname.startsWith("/api/receipt/")) {
+      assert.equal(init.method, "GET");
+      return new Response('{"error":"Receipt unavailable"}', {
+        status: 404,
+        headers: { "content-type": "application/json" },
+      });
+    }
     assert.equal(url.pathname, "/api/admin/login");
     const response = await http.inject({
       method: init.method,
@@ -37,7 +44,7 @@ test("explicit Vercel rewrite relays nested login with authenticated identity an
       headers,
     });
   };
-  const invoke = async (route: any) => {
+  const invoke = async (route: any, method = "POST") => {
     const result: any = { headers: {}, code: 0, body: null };
     const res: any = {
       setHeader: (k: string, v: any) => {
@@ -58,7 +65,7 @@ test("explicit Vercel rewrite relays nested login with authenticated identity an
     };
     await relay(
       {
-        method: "POST",
+        method,
         url: "/api/admin/login?route=admin/login",
         query: { route },
         headers: {
@@ -80,7 +87,9 @@ test("explicit Vercel rewrite relays nested login with authenticated identity an
     assert.ok(good.headers["set-cookie"].length);
     assert.equal((await invoke(["admin/login", "health"])).code, 503);
     assert.equal((await invoke("../outside")).code, 503);
-    assert.equal(calls, 1);
+    assert.equal((await invoke("receipt/" + "a".repeat(64), "GET")).code, 404);
+    assert.equal((await invoke("receipt/invalid", "GET")).code, 503);
+    assert.equal(calls, 2);
   } finally {
     globalThis.fetch = originalFetch;
     if (oldSecret === undefined) delete process.env.CARDEA_RELAY_SECRET;

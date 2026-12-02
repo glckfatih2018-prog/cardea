@@ -32,6 +32,8 @@ import {
   type NetworkInfo,
 } from "./network.ts";
 import { validatePreparedOnboarding } from "./onboarding-validation.ts";
+import { connectXBull, signXBull, verifyWalletSignature } from "./xbull.ts";
+import { ReceiptPage } from "./receipt.tsx";
 const useNetwork = () => useSyncExternalStore(subscribeNetwork, getNetworkInfo);
 const NETWORK_UNAVAILABLE =
   "Network information unavailable. Reload the page and try again.";
@@ -106,6 +108,9 @@ function Footer() {
       >
         GitHub ↗
       </a>
+      <a href="https://db-ip.com" target="_blank" rel="noreferrer">
+        IP Geolocation by DB-IP
+      </a>
       <span>
         {t(
           networkSpecificCopy(
@@ -133,7 +138,7 @@ function Landing() {
         </h1>
         <p className="intro">
           {t(
-            "Help your recipients get ready for USDC. Sponsor their account reserves while they keep control of their wallet.",
+            "Sponsor the reserve for a new Stellar account or a selected asset trustline. Recipients keep control of their wallets.",
           )}
         </p>
         <div className="actions">
@@ -166,7 +171,7 @@ function Landing() {
           </h2>
           <p>
             {t(
-              "Connect your own wallet and sign the prepared transaction. Your account and USDC trustline are created together, with zero XLM required.",
+              "Connect your own wallet and sign once. The pool sponsor covers the selected account or asset trustline reserve and fee.",
             )}
           </p>
         </article>
@@ -222,10 +227,17 @@ function Dashboard() {
     [selected, setSelected] = useState(""),
     [addresses, setAddresses] = useState(""),
     [target, setTarget] = useState(""),
+    [bulkJobs, setBulkJobs] = useState<any[]>([]),
+    [bulkKey, setBulkKey] = useState(() => crypto.randomUUID()),
+    [poolKind, setPoolKind] = useState<"account" | "usdc" | "custom">("usdc"),
     [inviteRecipient, setInviteRecipient] = useState("");
   const refresh = async () => {
-    const d = await api("/admin/dashboard");
+    const [d, jobs] = await Promise.all([
+      api("/admin/dashboard"),
+      api("/admin/bulk-handovers"),
+    ]);
     setData(d);
+    setBulkJobs(jobs);
     setSelected((x) => x || d.pools[0]?.id || "");
   };
   useEffect(() => {
@@ -312,6 +324,8 @@ function Dashboard() {
     ? location.origin + "/onboard/" + chosenLink.token
     : "";
   const list = () => addresses.split(/[\s,;]+/).filter(Boolean);
+  const activeBulk =
+    bulkJobs.find((j) => j.state !== "completed") ?? bulkJobs.at(-1);
   return (
     <main className="workspace">
       <div className="page-heading">
@@ -370,8 +384,22 @@ function Dashboard() {
                   const r = await api(
                     "/admin/pools",
                     {
-                      ...Object.fromEntries(fd),
+                      name: fd.get("name"),
+                      sponsor: fd.get("sponsor"),
+                      description: fd.get("description"),
+                      cap: fd.get("cap"),
+                      feeCap: fd.get("feeCap"),
                       participantLimit: Number(fd.get("participantLimit")),
+                      ...(poolKind === "account" ? { accountOnly: true } : {}),
+                      ...(poolKind === "custom"
+                        ? {
+                            asset: {
+                              sac: String(fd.get("sac") ?? "").trim(),
+                              code: String(fd.get("code") ?? "").trim(),
+                              issuer: String(fd.get("issuer") ?? "").trim(),
+                            },
+                          }
+                        : {}),
                     },
                     csrf,
                   );
@@ -403,6 +431,51 @@ function Dashboard() {
                 <textarea name="description" rows={3} maxLength={1000} />
               </label>
               <label>
+                {t("Sponsorship type")}
+                <select
+                  value={poolKind}
+                  onChange={(e) =>
+                    setPoolKind(e.target.value as typeof poolKind)
+                  }
+                >
+                  <option value="account">
+                    {t("New account reserve only")}
+                  </option>
+                  <option value="usdc">
+                    {t("USDC trustline and new account if needed")}
+                  </option>
+                  <option value="custom">
+                    {t("Classic token trustline and new account if needed")}
+                  </option>
+                </select>
+              </label>
+              {poolKind === "custom" && (
+                <>
+                  <label>
+                    {t("SAC contract address (C…)")}
+                    <input name="sac" required pattern="C[A-Z2-7]{55}" />
+                  </label>
+                  <label>
+                    {t("Asset code")}
+                    <input
+                      name="code"
+                      required
+                      maxLength={12}
+                      pattern="[A-Za-z0-9]{1,12}"
+                    />
+                  </label>
+                  <label>
+                    {t("Issuer address (G…)")}
+                    <input name="issuer" required pattern="G[A-Z2-7]{55}" />
+                  </label>
+                  <p className="muted">
+                    {t(
+                      "Cardea verifies that this SAC address matches the Classic asset and network. Issuer authorization may be required before the recipient can receive tokens. No tokens are distributed.",
+                    )}
+                  </p>
+                </>
+              )}
+              <label>
                 {t("Participant limit")}
                 <input
                   name="participantLimit"
@@ -420,7 +493,7 @@ function Dashboard() {
                   name="cap"
                   type="number"
                   step="0.0000001"
-                  min="1.5"
+                  min="0.5"
                   defaultValue={net?.name === "testnet" ? "75" : "15"}
                   required
                 />
@@ -860,6 +933,87 @@ function Dashboard() {
                     <p className="empty">{t("No sponsored recipients yet.")}</p>
                   )}
                 </div>
+                <div className="panel">
+                  <h4>{t("Bulk sponsor handover")}</h4>
+                  <p className="muted">
+                    {t(
+                      "Move all active sponsorships in this pool to the selected configured sponsor, one recipient at a time. The worker pauses if a recipient changes unexpectedly.",
+                    )}
+                  </p>
+                  <button
+                    className="secondary"
+                    disabled={
+                      busy ||
+                      !target ||
+                      (!!activeBulk && activeBulk.state !== "completed") ||
+                      !p.sponsorships.some(
+                        (r: any) => r.units > 0 && r.sponsor !== target,
+                      )
+                    }
+                    onClick={() =>
+                      act(async () => {
+                        await api(
+                          "/admin/bulk-handovers",
+                          { key: bulkKey, pools: [{ id: p.id, target }] },
+                          csrf,
+                        );
+                        setBulkKey(crypto.randomUUID());
+                      }, "Bulk handover queued")
+                    }
+                  >
+                    {t("Start bulk handover")}
+                  </button>
+                  {activeBulk && (
+                    <div role="status">
+                      <p>
+                        {t("Bulk handover status")}: {t(activeBulk.state)} —{" "}
+                        {activeBulk.progress.completed}/
+                        {activeBulk.progress.total}
+                      </p>
+                      {activeBulk.error && (
+                        <p className="error">{activeBulk.error}</p>
+                      )}
+                      {activeBulk.state === "running" && (
+                        <button
+                          className="secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            act(
+                              () =>
+                                api(
+                                  `/admin/bulk-handovers/${activeBulk.id}/pause`,
+                                  {},
+                                  csrf,
+                                ),
+                              "Bulk handover paused",
+                            )
+                          }
+                        >
+                          {t("Pause bulk handover")}
+                        </button>
+                      )}
+                      {activeBulk.state === "paused" && (
+                        <button
+                          className="secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            act(
+                              () =>
+                                api(
+                                  `/admin/bulk-handovers/${activeBulk.id}/resume`,
+                                  {},
+                                  csrf,
+                                ),
+                              "Bulk handover resumed",
+                            )
+                          }
+                        >
+                          {t("Resume bulk handover")}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="panel">
                 <h3>{t("Funding & network")}</h3>
@@ -1005,6 +1159,11 @@ function Onboard({ poolId }: { poolId?: string }) {
   const net = useNetwork();
   const invite = location.pathname.split("/")[2];
   const requestKey = poolId ? "public:" + poolId : invite;
+  const [walletKind, setWalletKind] = useState<"freighter" | "xbull">(() =>
+    sessionStorage.getItem("cardea-wallet:" + requestKey) === "xbull"
+      ? "xbull"
+      : "freighter",
+  );
   const [recipient, setRecipient] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -1054,6 +1213,7 @@ function Onboard({ poolId }: { poolId?: string }) {
     };
   }, [request, recipient]);
   useEffect(() => {
+    if (walletKind !== "freighter") return;
     let active = true;
     const checkWallet = async () => {
       if (busy) return;
@@ -1095,33 +1255,39 @@ function Onboard({ poolId }: { poolId?: string }) {
       clearInterval(interval);
       window.removeEventListener("focus", checkWallet);
     };
-  }, [net, request, recipient, requestKey, busy]);
-  const connect = async () => {
+  }, [net, request, recipient, requestKey, busy, walletKind]);
+  const connect = async (kind: "freighter" | "xbull" = walletKind) => {
     setError("");
     setBusy(true);
     try {
       if (!net) throw new Error(NETWORK_UNAVAILABLE);
-      const c = await isConnected();
-      if (!c.isConnected)
-        throw new Error(
-          net.name === "mainnet"
-            ? "Install or unlock Freighter to connect your Stellar wallet."
-            : "Install or unlock Freighter to connect your Stellar testnet wallet.",
-        );
-      const a = await requestAccess();
-      if (a.error || !a.address)
-        throw new Error("Wallet connection was not approved.");
-      const n = await getNetwork();
-      // The wallet must already be on the server's network. Cardea never asks
-      // the wallet to switch networks on the recipient's behalf.
-      if (n.networkPassphrase !== net.passphrase)
-        throw new Error(switchMessage(net));
-      if (request && request.recipient && request.recipient !== a.address) {
+      let address: string;
+      if (kind === "xbull") {
+        address = await connectXBull();
+      } else {
+        const c = await isConnected();
+        if (!c.isConnected)
+          throw new Error(
+            net.name === "mainnet"
+              ? "Install or unlock Freighter to connect your Stellar wallet."
+              : "Install or unlock Freighter to connect your Stellar testnet wallet.",
+          );
+        const a = await requestAccess();
+        if (a.error || !a.address)
+          throw new Error("Wallet connection was not approved.");
+        const n = await getNetwork();
+        if (n.networkPassphrase !== net.passphrase)
+          throw new Error(switchMessage(net));
+        address = a.address;
+      }
+      if (request && request.recipient && request.recipient !== address) {
         setRequest(null);
         setStatus(null);
         sessionStorage.removeItem("cardea-request:" + requestKey);
       }
-      setRecipient(a.address);
+      setWalletKind(kind);
+      sessionStorage.setItem("cardea-wallet:" + requestKey, kind);
+      setRecipient(address);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -1136,12 +1302,14 @@ function Onboard({ poolId }: { poolId?: string }) {
       // Revalidate the server profile at signing time; stale metadata from a
       // page left open must never select the signing network.
       const fresh = await revalidateNetworkInfo();
-      const n = await getNetwork();
-      if (n.networkPassphrase !== fresh.passphrase)
-        throw new Error(switchMessage(fresh));
-      const wallet = await getAddress();
-      if (wallet.error || wallet.address !== recipient)
-        throw new Error("Wallet changed. Connect the current wallet again.");
+      if (walletKind === "freighter") {
+        const n = await getNetwork();
+        if (n.networkPassphrase !== fresh.passphrase)
+          throw new Error(switchMessage(fresh));
+        const wallet = await getAddress();
+        if (wallet.error || wallet.address !== recipient)
+          throw new Error("Wallet changed. Connect the current wallet again.");
+      }
       let r = request;
       if (
         !r ||
@@ -1160,6 +1328,8 @@ function Onboard({ poolId }: { poolId?: string }) {
           "cardea-request:" + requestKey,
           JSON.stringify(r),
         );
+        // Show the exact asset identity and mode before opening either wallet.
+        return;
       }
       // Three parties must agree on the passphrase before signing: the server
       // profile, the prepared request and the wallet. Any mismatch stops here.
@@ -1168,18 +1338,25 @@ function Onboard({ poolId }: { poolId?: string }) {
           "Prepared request belongs to a different network. Reload the page.",
         );
       validatePreparedOnboarding(r, recipient, fresh);
-      const signed = await signTransaction(r.xdr, {
-        networkPassphrase: fresh.passphrase,
-        address: recipient,
-      });
-      if (signed.error || !signed.signedTxXdr)
-        throw new Error(
-          "Signature declined. No sponsorship was submitted. You can retry before the request expires.",
-        );
+      let signedXdr: string;
+      if (walletKind === "xbull") {
+        signedXdr = await signXBull(r.xdr, recipient, fresh.passphrase);
+      } else {
+        const signed = await signTransaction(r.xdr, {
+          networkPassphrase: fresh.passphrase,
+          address: recipient,
+        });
+        if (signed.error || !signed.signedTxXdr)
+          throw new Error(
+            "Signature declined. No sponsorship was submitted. You can retry before the request expires.",
+          );
+        signedXdr = signed.signedTxXdr;
+      }
+      verifyWalletSignature(r.xdr, signedXdr, recipient, fresh.passphrase);
       setStatus(
         await api(`/onboarding/${r.id}/submit`, {
           token: r.token,
-          xdr: signed.signedTxXdr,
+          xdr: signedXdr,
         }),
       );
     } catch (e) {
@@ -1193,6 +1370,8 @@ function Onboard({ poolId }: { poolId?: string }) {
   const success = statusForWallet && status.state === "CONFIRMED";
   const pending =
     statusForWallet && ["READY", "UNKNOWN"].includes(status.state);
+  const accountOnly = request?.sponsorship === "account";
+  const assetLabel = request?.asset?.code ?? "USDC";
   return (
     <main className="recipient">
       {poolId && (
@@ -1210,7 +1389,13 @@ function Onboard({ poolId }: { poolId?: string }) {
           </>
         ) : (
           <>
-            {t("Ready for USDC.")}
+            {accountOnly
+              ? t("Your Stellar account is ready to open.")
+              : request?.asset
+                ? `${t("Ready for")} ${assetLabel}.`
+                : request
+                  ? t("Ready for USDC.")
+                  : t("Ready for a sponsored start.")}
             <br />
             <em>{t("No XLM needed.")}</em>
           </>
@@ -1218,9 +1403,15 @@ function Onboard({ poolId }: { poolId?: string }) {
       </h1>
       <p className="intro">
         {success
-          ? t(
-              "Your account and USDC trustline are active. Your wallet remains under your control.",
-            )
+          ? accountOnly
+            ? t(
+                "Your Stellar account is active. Your wallet remains under your control.",
+              )
+            : request?.asset
+              ? `${t("Your account and trustline are active for")} ${assetLabel}. ${t("Your wallet remains under your control.")}`
+              : t(
+                  "Your account and USDC trustline are active. Your wallet remains under your control.",
+                )
           : t(
               "Your sponsor covers the reserve and network fee. Connect your own wallet, review the transaction and sign once.",
             )}
@@ -1241,28 +1432,71 @@ function Onboard({ poolId }: { poolId?: string }) {
       <Notice error={t(error)} />
       {!net && <Notice error={t(NETWORK_UNAVAILABLE)} />}
       {recipient && <p className="address">{recipient}</p>}
+      {recipient && request && !success && (
+        <div className="panel">
+          <strong>{t("Review sponsorship")}</strong>
+          <p>
+            {accountOnly
+              ? t("New account reserve only; no trustline or token transfer.")
+              : `${t("Trustline reserve for")} ${assetLabel}`}
+          </p>
+          {request.asset && (
+            <p className="address">
+              {t("SAC contract address (C…)")}: {request.asset.sac}
+              <br />
+              {t("Asset code")}: {request.asset.code}
+              <br />
+              {t("Issuer address (G…)")}: {request.asset.issuer}
+            </p>
+          )}
+          <p className="muted">
+            {t("Network")}: {t(networkBadge(net))}
+          </p>
+        </div>
+      )}
       {recipient && !success && (
         <p className="muted" role="note">
           {t(
-            "Freighter may warn that a zero-XLM wallet cannot pay a fee. The sponsor pays the final network fee. Continue only if the wallet shows the correct network, the expected sponsorship and USDC trustline operations, and a 0 XLM fee; otherwise cancel.",
+            "The sponsor pays the reserve and network fee. Check the wallet transaction, including the network and selected asset, before signing. Never approve an unexpected operation.",
           )}
         </p>
       )}
       {!success && !pending && (
         <div className="actions">
           {!recipient ? (
-            <button disabled={busy || !net} onClick={connect}>
-              {t("Connect Freighter →")}
-            </button>
-          ) : (
             <>
-              <button disabled={busy || !net} onClick={sign}>
-                {busy ? t("Waiting for wallet…") : t("Review & sign")}
+              <button
+                disabled={busy || !net}
+                onClick={() => connect("freighter")}
+              >
+                {t("Connect Freighter →")}
               </button>
               <button
                 className="secondary"
                 disabled={busy || !net}
-                onClick={connect}
+                onClick={() => connect("xbull")}
+              >
+                {t("Connect xBull (mobile or extension) →")}
+              </button>
+            </>
+          ) : (
+            <>
+              <button disabled={busy || !net} onClick={sign}>
+                {busy
+                  ? t("Waiting for wallet…")
+                  : request
+                    ? t("Confirm in wallet")
+                    : t("Review transaction")}
+              </button>
+              <button
+                className="secondary"
+                disabled={busy || !net}
+                onClick={() => {
+                  setRecipient("");
+                  setRequest(null);
+                  setStatus(null);
+                  sessionStorage.removeItem("cardea-request:" + requestKey);
+                }}
               >
                 {t("Change wallet")}
               </button>
@@ -1278,9 +1512,25 @@ function Onboard({ poolId }: { poolId?: string }) {
         </p>
       )}
       {success && (
-        <button className="secondary" disabled={busy || !net} onClick={connect}>
-          {t("Change wallet")}
-        </button>
+        <div className="actions">
+          {poolId && status?.hash && (
+            <a className="button" href={"/receipt/" + status.hash}>
+              {t("View ledger receipt")}
+            </a>
+          )}
+          <button
+            className="secondary"
+            disabled={busy || !net}
+            onClick={() => {
+              setRecipient("");
+              setRequest(null);
+              setStatus(null);
+              sessionStorage.removeItem("cardea-request:" + requestKey);
+            }}
+          >
+            {t("Change wallet")}
+          </button>
+        </div>
       )}
       {statusForWallet && (
         <div className="panel">
@@ -1349,7 +1599,7 @@ function Documentation() {
           </h1>
           <p>
             {t(
-              "Cardea creates a Stellar account and a USDC trustline in one recipient-signed transaction. The recipient starts with zero XLM and retains sole signing authority.",
+              "A pool may sponsor only a new account or a selected Classic asset trustline, creating the account when needed. The recipient signs once, may start with zero XLM, and keeps sole signing authority.",
             )}
           </p>
         </>
@@ -1426,8 +1676,8 @@ function Documentation() {
             {t(
               networkSpecificCopy(
                 net,
-                "Open your invitation in a browser with Freighter, choose the Stellar public network (Mainnet), connect your wallet and approve one transaction. No recovery phrase or private key is requested. Wait for the confirmed ledger result; a submitted transaction is not yet a successful one.",
-                "Open your invitation in a browser with Freighter, choose Stellar Testnet, connect your wallet and approve one transaction. No recovery phrase or private key is requested. The account must not already exist for this onboarding flow. Wait for the confirmed ledger result; a submitted transaction is not yet a successful one.",
+                "Open the pool in a browser with Freighter or xBull, select Stellar Mainnet, review the account and asset shown, then sign once. No recovery phrase or private key is requested. Wait for ledger confirmation; submission alone is not success.",
+                "Open the pool in a browser with Freighter or xBull, select Stellar Testnet, review the account and asset shown, then sign once. No recovery phrase or private key is requested. Wait for ledger confirmation; submission alone is not success.",
               ),
             )}
           </p>
@@ -1442,7 +1692,7 @@ function Documentation() {
           <h2>{t("What is sponsored?")}</h2>
           <p>
             {t(
-              "At a base reserve of 0.5 XLM, a new account uses two reserve units and a USDC trustline uses one: 1.5 XLM total. This is locked in the sponsor’s account, not transferred to the recipient. The fee payer separately pays the fee-bump transaction fee. Reserve and fee parameters are checked against the network.",
+              "At a base reserve of 0.5 XLM, a new account uses two reserve units (1 XLM); one selected Classic asset trustline adds one unit (0.5 XLM). The sponsor locks only the units required by that pool. No XLM or tokens are transferred to the recipient. The fee payer separately pays the fee-bump transaction fee; network parameters are checked live.",
             )}
           </p>
         </>
@@ -1504,8 +1754,8 @@ function Documentation() {
             {t(
               networkSpecificCopy(
                 net,
-                "Stellar public network, one canonical USDC issuer, allowlisted or public onboarding, reserve monitoring, graduation and handover. No payouts, Soroban, recipient key generation or multitenant service. Budgets bound possible loss; they do not eliminate it.",
-                "Stellar classic testnet, one USDC issuer, allowlisted onboarding, reserve monitoring, graduation and handover. No payouts, mainnet, Soroban, recipient key generation or multitenant service. Browser signing support must be verified with the specific wallet version; automated keypair tests do not establish wallet-extension compatibility.",
+                "Stellar public network, account-only or selected Classic asset trustline sponsorship, allowlisted or public onboarding, reserve monitoring, graduation and handover. No payouts, Soroban token distribution, recipient key generation or multitenant service. Budgets bound possible loss; they do not eliminate it.",
+                "Stellar classic testnet, account-only or selected Classic asset trustline sponsorship, allowlisted or public onboarding, reserve monitoring, graduation and handover. No payouts, recipient key generation or multitenant service. Test each wallet version on a real device before relying on it.",
               ),
             )}
           </p>
@@ -1726,7 +1976,7 @@ function PublicPools() {
           <h1>{t("Find your pool.")}</h1>
           <p className="directory-intro">
             {t(
-              "Explore public and private pools. Find a place for your free USDC trustline.",
+              "Explore public and private pools for account or asset reserve sponsorship.",
             )}
           </p>
         </div>
@@ -1818,7 +2068,7 @@ function PublicPools() {
       </div>
       <p className="directory-note">
         {t(
-          "Sponsorship covers the XLM reserve and network fee. Pools do not distribute USDC.",
+          "Sponsorship covers XLM reserves and network fees. Pools do not distribute tokens.",
         )}
       </p>
     </main>
@@ -1849,25 +2099,50 @@ function PoolDetail({ poolId }: { poolId: string }) {
                 <h2>{t("About this pool")}</h2>
                 <p className="pool-description">
                   {pool.description ||
-                    t(
-                      networkSpecificCopy(
-                        net,
-                        "This pool sponsors the reserve and network fee needed to set up a USDC trustline on the Stellar public network.",
-                        "This pool sponsors the reserve and network fee needed to set up a USDC trustline on Stellar testnet.",
-                      ),
-                    )}
+                    (pool.sponsorship === "account"
+                      ? t(
+                          "This pool sponsors a new Stellar account reserve and network fee.",
+                        )
+                      : pool.asset
+                        ? `${t("This pool sponsors a Classic asset trustline reserve and network fee for")} ${pool.asset.code}.`
+                        : t(
+                            networkSpecificCopy(
+                              net,
+                              "This pool sponsors the reserve and network fee needed to set up a USDC trustline on the Stellar public network.",
+                              "This pool sponsors the reserve and network fee needed to set up a USDC trustline on Stellar testnet.",
+                            ),
+                          ))}
                 </p>
               </section>
               <section>
                 <h2>{t("What is covered?")}</h2>
                 <ul className="coverage-list">
-                  <li>{t("USDC trustline reserve")}</li>
-                  <li>{t("Account reserve, if you need a new account")}</li>
+                  {pool.sponsorship !== "account" && (
+                    <li>
+                      {pool.asset
+                        ? `${pool.asset.code} ${t("trustline reserve")}`
+                        : t("USDC trustline reserve")}
+                    </li>
+                  )}
+                  <li>
+                    {pool.sponsorship === "account"
+                      ? t("New account reserve")
+                      : t("Account reserve, if you need a new account")}
+                  </li>
                   <li>{t("Network transaction fee")}</li>
                 </ul>
+                {pool.asset && (
+                  <p className="address">
+                    {t("SAC contract address (C…)")}: {pool.asset.sac}
+                    <br />
+                    {t("Asset code")}: {pool.asset.code}
+                    <br />
+                    {t("Issuer address (G…)")}: {pool.asset.issuer}
+                  </p>
+                )}
                 <p className="muted">
                   {t(
-                    "No USDC is distributed. Your wallet and funds remain under your control.",
+                    "No tokens are distributed. Your wallet and funds remain under your control.",
                   )}
                 </p>
               </section>
@@ -1876,11 +2151,9 @@ function PoolDetail({ poolId }: { poolId: string }) {
                 <p>
                   {t(
                     pool.access === "public"
-                      ? networkSpecificCopy(
-                          net,
-                          "No invitation is needed. Connect a Stellar mainnet wallet without a USDC trustline and sign once.",
-                          "No invitation is needed. Connect a Stellar testnet wallet without a USDC trustline and sign once.",
-                        )
+                      ? pool.sponsorship === "account"
+                        ? "No invitation is needed. Connect a new, unfunded Stellar wallet and sign once."
+                        : "No invitation is needed. Connect a Stellar wallet without the selected trustline and sign once."
                       : "You need a personal invitation and an approved wallet address from the pool organizer.",
                   )}
                 </p>
@@ -1964,7 +2237,7 @@ function Entry() {
           <h2>{t("Find your pool.")}</h2>
           <p>
             {t(
-              "Explore public and private pools. Find a place for your free USDC trustline.",
+              "Explore public and private pools for sponsored account or asset trustline reserves.",
             )}
           </p>
           <p>
@@ -2043,6 +2316,8 @@ function App() {
       <Header />
       {location.pathname.startsWith("/onboard/") ? (
         <Onboard />
+      ) : /^\/receipt(?:\/[a-f0-9]{64})?$/.test(location.pathname) ? (
+        <ReceiptPage />
       ) : location.pathname === "/receive" ? (
         <PublicPools />
       ) : /^\/receive\/[a-f0-9-]{36}$/.test(location.pathname) ? (

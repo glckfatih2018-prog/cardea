@@ -14,6 +14,8 @@ export type Intent = {
   kind: "onboard" | "graduate" | "handover";
   admission?: "public";
   trustlineOnly?: boolean;
+  accountOnly?: boolean;
+  asset?: PoolAsset;
   target?: string;
   sponsor: string;
   channel: string;
@@ -51,12 +53,16 @@ export type Sponsorship = {
   status: "ACTIVE" | "GRADUATED" | "TRANSFERRED" | "CLOSED";
   ledger: number;
 };
+export type PoolAsset = { code: string; issuer: string; sac: string };
 export type Pool = {
   id: string;
   name: string;
   description?: string;
   participantLimit?: number | null;
   sponsor: string;
+  /** Legacy pools default to the canonical USDC asset. */
+  accountOnly?: boolean;
+  asset?: PoolAsset;
   access?: "private" | "public";
   invite: string;
   status: "PAUSED" | "ACTIVE";
@@ -175,4 +181,6 @@ export type PoolListing = {
   pendingParticipants: number;
   participantLimit: number | null;
   availability: "open" | "full" | "reserved" | "paused" | "unavailable";
+  sponsorship: "account" | "trustline";
+  asset?: PoolAsset;
 };

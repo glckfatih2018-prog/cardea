@@ -1,0 +1,121 @@
+{
+  "status": "passed",
+  "run": "1796144652495-9f28d8ed",
+  "startedAt": "2026-12-01T17:04:12.495Z",
+  "network": "testnet",
+  "namespace": "m2t_5be825a76d2c4818b2695577b313e95f",
+  "database": "127.0.0.1:55434",
+  "checks": [
+    "fresh namespace bound to live Stellar testnet",
+    "Friendbot funded disposable treasury",
+    "disposable sponsor, channel, fee-payer and issuer accounts funded",
+    "account-only and SAC-bound Classic asset pools activated",
+    "account-only recipient confirmed with two sponsored units and no trustline",
+    "custom Classic asset trustline matches code, issuer and derived SAC",
+    "public receipt route verified both live ledger transactions",
+    "bounded bulk handover confirmed both reserve-owner transfers once",
+    "public receipts report transferred ownership after handover"
+  ],
+  "transactions": [
+    {
+      "kind": "role-funding",
+      "hash": "5937d3757f045de46409c0f695b591f3cfb70da07c48c818b2f6c11f403223e9",
+      "ledger": 6024203
+    },
+    {
+      "kind": "account-only-onboard",
+      "hash": "8aaf020c5f388f99e470d4828132f67df16145d69b51d2d761d2679ec7d3dc38",
+      "ledger": 6024205,
+      "recipient": "GCEJ64F35LQ3LSBB2RIGFGOFNNO4ZU52DGPP7QO7LEZMQP3H7MUTU3T4"
+    },
+    {
+      "kind": "classic-asset-onboard",
+      "hash": "d4fdc980648a6227d8066fea1acdf7dac439451f0c163319f72426a9da3a4004",
+      "ledger": 6024207,
+      "recipient": "GB6TFPQHQPJKENI4M4RRVRSLIPWOXC54DPUU5WFPQDPWTFZUVOEVZFED"
+    },
+    {
+      "kind": "bulk-handover",
+      "hash": "bbd5cb996fd1d4b8560924847d7e792fb389d04cba90bc04092a0921281aef27",
+      "ledger": 6024210,
+      "recipient": "GB6TFPQHQPJKENI4M4RRVRSLIPWOXC54DPUU5WFPQDPWTFZUVOEVZFED"
+    },
+    {
+      "kind": "bulk-handover",
+      "hash": "6f631d54e534bf82d3f238963cfb8f68de0108ea16390b04cca5ecdd4f5c6f73",
+      "ledger": 6024213,
+      "recipient": "GCEJ64F35LQ3LSBB2RIGFGOFNNO4ZU52DGPP7QO7LEZMQP3H7MUTU3T4"
+    }
+  ],
+  "roles": {
+    "treasury": "GB3OYXP7P2DJ3VCW6GVH7INUHLEUWX7NC3YC75G55R5KCNXQZYP6VYNC",
+    "sponsors": [
+      "GAH7F62SCMSZ552CAO7XONGYZHMFNCOSFUHZWHHO7ENJVJCF7HRCKLND",
+      "GAEZGMK7R53KGXEYA2675J55TPUTG4MGBSLVHUI7BVSYMXOJAE55R3DE",
+      "GBGSR3EG4USMF2NI4B3PQK46TR63XHC53V6WOPW6DMTE7J3FR7WRTVDS",
+      "GB3E6B32V6FKHZO22CDSO25SGGSIXCOOWGWGNTWSE4LPQRALPFAFZPHT"
+    ],
+    "channels": [
+      "GBVXL22R34M5MIGU5GO3BHOXM5CQJGF67TNGKBDTWLUIZWYD6JHVYEOH",
+      "GCKZ2ODQSPOVO4QNEGSP4OHMNYKQX5TT56JBAI6VLWZXMG532E77HNGB",
+      "GA63KEWPPPBZBZMOQ24EXN47HBXLHUKBPFUEAZSOQ3DHUUKXFC6G3BNV"
+    ],
+    "feePayer": "GDSD5DU7HWVYIN6WCQ2KFOGOIEQJLA6BHKLTWJVCF7RU3TZYST2XB4R3",
+    "issuer": "GC2J7ZKYHX3U3XC6ROSWB62P7QGSVGV37W72XNE5JAMYY53WLRFT6MRE"
+  },
+  "pools": {
+    "accountOnly": "325f77e2-e972-4ab7-9490-5ae841bd4d4e",
+    "classicAsset": "1508f114-a619-4f21-bd4c-f753b4fe2095"
+  },
+  "asset": {
+    "code": "M2CARD",
+    "issuer": "GC2J7ZKYHX3U3XC6ROSWB62P7QGSVGV37W72XNE5JAMYY53WLRFT6MRE",
+    "sac": "CCTMNJQB6SVXGUMS7F7L2UK4HJ7STQUVA7FT4GRJ5MDGUJRI6TPGKKIT"
+  },
+  "receiptsBeforeHandover": {
+    "accountOnly": {
+      "hash": "8aaf020c5f388f99e470d4828132f67df16145d69b51d2d761d2679ec7d3dc38",
+      "network": "testnet",
+      "recipient": "GCEJ64F35LQ3LSBB2RIGFGOFNNO4ZU52DGPP7QO7LEZMQP3H7MUTU3T4",
+      "ledger": 6024205,
+      "observedLedger": 6024208,
+      "state": "successful"
+    },
+    "classicAsset": {
+      "hash": "d4fdc980648a6227d8066fea1acdf7dac439451f0c163319f72426a9da3a4004",
+      "network": "testnet",
+      "recipient": "GB6TFPQHQPJKENI4M4RRVRSLIPWOXC54DPUU5WFPQDPWTFZUVOEVZFED",
+      "ledger": 6024207,
+      "observedLedger": 6024208,
+      "state": "successful"
+    }
+  },
+  "bulk": {
+    "id": "8e180b05-3597-41f7-902c-bcfb7fc78aba",
+    "total": 2,
+    "completed": 2,
+    "handoverHashes": [
+      "bbd5cb996fd1d4b8560924847d7e792fb389d04cba90bc04092a0921281aef27",
+      "6f631d54e534bf82d3f238963cfb8f68de0108ea16390b04cca5ecdd4f5c6f73"
+    ]
+  },
+  "receiptsAfterHandover": {
+    "accountOnly": {
+      "hash": "8aaf020c5f388f99e470d4828132f67df16145d69b51d2d761d2679ec7d3dc38",
+      "network": "testnet",
+      "recipient": "GCEJ64F35LQ3LSBB2RIGFGOFNNO4ZU52DGPP7QO7LEZMQP3H7MUTU3T4",
+      "ledger": 6024205,
+      "observedLedger": 6024215,
+      "state": "transferred"
+    },
+    "classicAsset": {
+      "hash": "d4fdc980648a6227d8066fea1acdf7dac439451f0c163319f72426a9da3a4004",
+      "network": "testnet",
+      "recipient": "GB6TFPQHQPJKENI4M4RRVRSLIPWOXC54DPUU5WFPQDPWTFZUVOEVZFED",
+      "ledger": 6024207,
+      "observedLedger": 6024215,
+      "state": "transferred"
+    }
+  },
+  "finishedAt": "2026-12-01T17:05:23.570Z"
+}

@@ -1,0 +1,18 @@
+# Add these sites to Caddy on the Cardea VPS. The API and gateway bind only
+# to loopback. Keep the existing api-testnet and unrelated virtual hosts.
+cardea.website {
+    encode zstd gzip
+    @api path /api/*
+    handle @api {
+        reverse_proxy 127.0.0.1:4323 {
+            header_up X-Cardea-Client-IP {remote_host}
+        }
+    }
+    handle {
+        reverse_proxy 127.0.0.1:4322
+    }
+}
+
+www.cardea.website {
+    redir https://cardea.website{uri} permanent
+}

@@ -67,6 +67,7 @@ Pausing blocks new requests and co-signing. It cannot revoke a signature already
 
 ## Documentation
 
+- [Month-2 implementation and limitations](docs/MONTH2.md)
 - [Operations, setup and recovery](docs/OPERATIONS.md)
 - [Mainnet readiness and checklist](docs/MAINNET.md)
 - [API integration](docs/API.md)
