@@ -1,0 +1,89 @@
+{
+  "status": "passed",
+  "run": "1798296554464-cb5d463e",
+  "startedAt": "2026-12-26T14:49:14.464Z",
+  "network": "testnet",
+  "namespace": "m3t_17920d4b0eb44af8a4450bc0c91fac0a",
+  "database": "127.0.0.1:55434",
+  "checks": [
+    "fresh namespace bound to live Stellar testnet",
+    "Friendbot funded disposable treasury",
+    "disposable sponsor, channel, fee-payer and issuer accounts funded",
+    "one recipient signature, two selected trustlines, four sponsored reserve units",
+    "pool reserve, actual fee and public verification receipt matched the ledger"
+  ],
+  "transactions": [
+    {
+      "kind": "role-funding",
+      "hash": "56ce6c7c92dd5c7bcdd200da9f9311dd072159730f3b24b06d44a66f49115489",
+      "ledger": 6454581
+    },
+    {
+      "kind": "multi-asset-onboarding",
+      "hash": "9fcc5e70a74106226f8130ed3773e0112e85007862c35a4d8b6e1da3dc0116dc",
+      "ledger": 6454583,
+      "recipient": "GBIW4LMBK2YWI5NUVOBZC4BM45Y4UJYUWSDKCUUAY4AIM6MCECUOW5XX"
+    }
+  ],
+  "roles": {
+    "treasury": "GBQ75YXG2LL5XSI2VEGXIU4KDNV7QMGUXELOSMRTU6DDX5XJNCIQ4V2H",
+    "sponsors": [
+      "GBYUYRN5CAKZXNBS2SHUG3DJ6CAGHG6LWIXY6X2AYITMVIDOWQC2PXLS",
+      "GCZO5NFQ7QJCBCL6ATBYRKDYCVTLSOKHPMMRIUSV35RZTHYDJQTZAYJB",
+      "GBYWMC7FMJO4I3YLFVTT35EUPZFJQNUNMYBD6DZAANOD2WHV326FAKPL",
+      "GBKDPXSAFHPB6NBQKXKCBL3TWIU7VEV4JUT6YTBNBV4E2NVC3THN55BH"
+    ],
+    "channels": [
+      "GCTYV7X34Y2B5E6DWLX7PK5HL67TSQFRHLXNKGZJ5QMRQYIL2RDNDKVE",
+      "GB65WXRFHJSSGCTI5VTRNG5X43ID2PAWWH25NYFHMNGTHQZGAQWEUOGN",
+      "GC35Q6PG5FRS4I25FEHAKGQ5QJT4CAYOUF4YKH6ZOSVTYJ7MASQM2T2S"
+    ],
+    "feePayer": "GBG7IYU6QTOFTXQGZSJLQYGKTDKXJRGLC7PBHJA6POFSID3USYGKHUYS",
+    "issuer": "GCDKXXN2WODQJWZXUL72ZSSHKMB5R5HHNF4GGU2CXSE63CCUTBUPIPLN"
+  },
+  "pool": "fc550826-f57b-4340-bc99-fdcb13e96f2b",
+  "assets": [
+    {
+      "code": "M3CARD",
+      "issuer": "GCDKXXN2WODQJWZXUL72ZSSHKMB5R5HHNF4GGU2CXSE63CCUTBUPIPLN",
+      "sac": "CDUISBFXQCYX427XF2CF6CVSM4OROMKSEBRTWYOXWZL5STAH5NICPVFB"
+    },
+    {
+      "code": "M3PASS",
+      "issuer": "GCDKXXN2WODQJWZXUL72ZSSHKMB5R5HHNF4GGU2CXSE63CCUTBUPIPLN",
+      "sac": "CA2M2XHAOHTKNAFGNVHDDVYFAJC2H7BL3YUL63HHTSFZEOUUH47IWKPY"
+    }
+  ],
+  "receipt": {
+    "hash": "9fcc5e70a74106226f8130ed3773e0112e85007862c35a4d8b6e1da3dc0116dc",
+    "network": "testnet",
+    "recipient": "GBIW4LMBK2YWI5NUVOBZC4BM45Y4UJYUWSDKCUUAY4AIM6MCECUOW5XX",
+    "ledger": 6454583,
+    "observedLedger": 6454584,
+    "state": "successful"
+  },
+  "report": {
+    "id": "fc550826-f57b-4340-bc99-fdcb13e96f2b",
+    "network": "testnet",
+    "ledger": 6454583,
+    "participants": 1,
+    "pendingParticipants": 0,
+    "active": 1,
+    "committed": "20000000",
+    "held": "0",
+    "cap": "200000000",
+    "remaining": "180000000",
+    "slots": 9,
+    "fees": "600",
+    "transactions": [
+      {
+        "kind": "onboard",
+        "ledger": 6454583,
+        "hash": "9fcc5e70a74106226f8130ed3773e0112e85007862c35a4d8b6e1da3dc0116dc",
+        "fee": "600",
+        "state": "CONFIRMED"
+      }
+    ]
+  },
+  "finishedAt": "2026-12-26T14:49:43.407Z"
+}

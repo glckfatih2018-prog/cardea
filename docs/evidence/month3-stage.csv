@@ -1,0 +1,5 @@
+pool_id,network,snapshot_ledger,recipients,active_sponsorships,pending_recipients,remaining_slots,cap_xlm,committed_xlm,pending_xlm,remaining_xlm,fees_paid_xlm
+e8e3ec6e-89a5-4045-904a-a99781d3231f,testnet,6454704,1,1,0,9,20.0000000,2.0000000,0.0000000,18.0000000,0.0000600
+
+kind,state,ledger,transaction_hash,fee_paid_xlm
+onboard,CONFIRMED,6454703,c1b54d447b073466ff7ab920d0f6b8af21fbd30b5f9a73bdf554cfa1a154279f,0.0000600

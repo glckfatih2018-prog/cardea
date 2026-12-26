@@ -16,6 +16,7 @@ export type Intent = {
   trustlineOnly?: boolean;
   accountOnly?: boolean;
   asset?: PoolAsset;
+  assets?: PoolAsset[];
   target?: string;
   sponsor: string;
   channel: string;
@@ -50,6 +51,8 @@ export type Sponsorship = {
   recipient: string;
   sponsor: string;
   units: number;
+  /** Explicit ownership for bundles. Only legacy records encode entries in units. */
+  owned?: { account: boolean; assets: PoolAsset[] };
   status: "ACTIVE" | "GRADUATED" | "TRANSFERRED" | "CLOSED";
   ledger: number;
 };
@@ -63,6 +66,7 @@ export type Pool = {
   /** Legacy pools default to the canonical USDC asset. */
   accountOnly?: boolean;
   asset?: PoolAsset;
+  assets?: PoolAsset[];
   access?: "private" | "public";
   invite: string;
   status: "PAUSED" | "ACTIVE";
@@ -124,7 +128,7 @@ export const pending = (i: Intent) =>
 export const signed = (i: Intent) => ["READY", "UNKNOWN"].includes(i.state);
 export type Entries = { account: boolean; trustline: boolean };
 /**
- * Sponsorship records encode ownership as units: 0 none, 1 trustline, 2 account,
+ * Legacy single-asset records encode ownership as units: 0 none, 1 trustline, 2 account,
  * 3 both. Anything else is corrupt persisted state and fails closed.
  */
 export function entriesOf(units: unknown): Entries {
@@ -183,4 +187,5 @@ export type PoolListing = {
   availability: "open" | "full" | "reserved" | "paused" | "unavailable";
   sponsorship: "account" | "trustline";
   asset?: PoolAsset;
+  assets?: PoolAsset[];
 };

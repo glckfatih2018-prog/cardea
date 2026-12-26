@@ -15,12 +15,13 @@ export type PreparedOnboarding = {
   expires: number;
   network: string;
   sponsorship?: "account" | "trustline";
+  assets?: { code: string; issuer: string; sac: string }[];
   asset?: { code: string; issuer: string; sac: string };
 };
 
 /**
  * An honest frontend must not ask Freighter to sign an arbitrary XDR supplied
- * by the API. Independently recognize the one sponsored USDC onboarding body
+ * by the API. Independently recognize the sponsored Classic asset onboarding body
  * the user expects, then compare its complete signature base to a rebuilt
  * transaction. The institution signer separately validates its own policy.
  */
@@ -37,22 +38,43 @@ export function validatePreparedOnboarding(
     !["account", "trustline"].includes(prepared.sponsorship)
   )
     throw new Error("Unexpected onboarding transaction");
-  if (accountOnly && prepared.asset)
+  const invalid = () => {
     throw new Error("Unexpected onboarding transaction");
-  let asset: Asset | undefined;
+  };
+  if (
+    (accountOnly && (prepared.asset || prepared.assets)) ||
+    (prepared.asset && prepared.assets)
+  )
+    invalid();
+  const lines: Asset[] = [];
   if (!accountOnly) {
-    if (prepared.asset) {
-      if (
-        !/^[A-Za-z0-9]{1,12}$/.test(prepared.asset.code) ||
-        prepared.asset.code.toUpperCase() === "USDC" ||
-        !StrKey.isValidEd25519PublicKey(prepared.asset.issuer) ||
-        !StrKey.isValidContract(prepared.asset.sac)
-      )
-        throw new Error("Unexpected onboarding transaction");
-      asset = new Asset(prepared.asset.code, prepared.asset.issuer);
-      if (asset.contractId(profile.passphrase) !== prepared.asset.sac)
-        throw new Error("Unexpected onboarding transaction");
-    } else asset = new Asset("USDC", profile.issuer);
+    const list =
+      prepared.assets ?? (prepared.asset ? [prepared.asset] : undefined);
+    if (!list) lines.push(new Asset("USDC", profile.issuer));
+    else {
+      if (!Array.isArray(list) || !list.length || list.length > 8) invalid();
+      const unique = new Set<string>();
+      for (const a of list) {
+        if (
+          !a ||
+          !/^[A-Za-z0-9]{1,12}$/.test(a.code) ||
+          !StrKey.isValidEd25519PublicKey(a.issuer) ||
+          a.issuer === recipient ||
+          !StrKey.isValidContract(a.sac) ||
+          unique.has(a.sac)
+        )
+          invalid();
+        if (
+          a.code.toUpperCase() === "USDC" &&
+          (!prepared.assets || a.code !== "USDC" || a.issuer !== profile.issuer)
+        )
+          invalid();
+        const asset = new Asset(a.code, a.issuer);
+        if (asset.contractId(profile.passphrase) !== a.sac) invalid();
+        unique.add(a.sac);
+        lines.push(asset);
+      }
+    }
   }
   if (
     !prepared ||
@@ -88,12 +110,11 @@ export function validatePreparedOnboarding(
   const ops = tx.operations as Array<Record<string, any>>;
   if (
     ops.length !==
-    (accountOnly ? 3 : ops.some((op) => op.type === "createAccount") ? 4 : 3)
+    2 + lines.length + (ops[1]?.type === "createAccount" ? 1 : 0)
   )
     throw new Error("Unexpected onboarding transaction");
   const begin = ops[0],
     maybeCreate = ops[1]?.type === "createAccount" ? ops[1] : null,
-    change = accountOnly ? null : ops[maybeCreate ? 2 : 1],
     end = ops[ops.length - 1];
   const sponsor = begin?.source;
   if (
@@ -108,13 +129,6 @@ export function validatePreparedOnboarding(
         maybeCreate.destination !== recipient ||
         maybeCreate.startingBalance !== "0.0000000")) ||
     (accountOnly && !maybeCreate) ||
-    (!accountOnly &&
-      (change?.type !== "changeTrust" ||
-        change.source !== recipient ||
-        change.limit !== TRUST_LIMIT ||
-        !(change.line instanceof Asset) ||
-        change.line.getCode() !== asset!.getCode() ||
-        change.line.getIssuer() !== asset!.getIssuer())) ||
     end?.type !== "endSponsoringFutureReserves" ||
     end.source !== recipient
   )
@@ -137,7 +151,7 @@ export function validatePreparedOnboarding(
         startingBalance: "0",
       }),
     );
-  if (asset)
+  for (const asset of lines)
     expected = expected.addOperation(
       Operation.changeTrust({
         source: recipient,

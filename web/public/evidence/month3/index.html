@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Cardea · Month 3 delivery</title>
+    <link rel="stylesheet" href="guide.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="/">Cardea</a
+        ><small>Month 3 &nbsp; / &nbsp; Stellar Testnet</small>
+      </header>
+      <h1>Two trustlines.<br /><em>One wallet signature.</em></h1>
+      <p>
+        Follow a sponsor and a recipient through the same pool, from setup to
+        the final report. The sponsor covers the account and trustline reserves.
+        The recipient keeps control of the wallet.
+      </p>
+      <nav>
+        <a
+          href="https://stage.cardea.website/example/index.html?pool=e8e3ec6e-89a5-4045-904a-a99781d3231f"
+          >Try the example →</a
+        ><a
+          href="https://stage.cardea.website/receipt/c1b54d447b073466ff7ab920d0f6b8af21fbd30b5f9a73bdf554cfa1a154279f"
+          >Verify a live receipt ↗</a
+        >
+      </nav>
+      <video
+        controls
+        preload="metadata"
+        playsinline
+        poster="example.png"
+        aria-label="Sponsor setup, recipient onboarding and dashboard report"
+        src="demo.mp4"
+      ></video>
+      <p class="note">
+        Recorded with a disposable SDK wallet on Stellar Testnet. The sponsor
+        selects M3CARD and M3PASS. The recipient joins from Community Pass,
+        reviews the reserve and signs once. Cardea displays the receipt and the
+        sponsor downloads the report.
+        <a href="demo.mp4" download>Download video</a>
+      </p>
+      <section>
+        <small>01 / Multi-asset sponsorship</small>
+        <h2>What the recipient signs</h2>
+        <p>
+          The recorded transaction creates one account and two trustlines. The
+          sponsor commits 2 XLM in reserve. The fee payer pays 0.00006 XLM. The
+          recipient receives no token payout.
+        </p>
+        <ul>
+          <li><a href="review.png">Review screen</a></li>
+          <li>
+            <a
+              href="https://horizon-testnet.stellar.org/transactions/dadbc8db5928a631de50b499e9bc01a1cc98ff65e8beaee1421528b4329afd86/operations"
+              >Recorded operations on Stellar Horizon</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://github.com/glckfatih2018-prog/cardea/blob/main/docs/evidence/month3-results.txt"
+              >Test results and signature checks</a
+            >
+          </li>
+        </ul>
+      </section>
+      <section>
+        <small>02 / Sponsor report</small>
+        <h2>Where the reserve went</h2>
+        <a href="dashboard.png"
+          ><img
+            src="report.png"
+            alt="One recipient, one active sponsorship, nine slots left, two XLM committed and eighteen XLM available."
+        /></a>
+        <p>
+          <a href="report.csv" download>Download the recorded report (CSV)</a> ·
+          <a href="dashboard.png">Full dashboard</a> ·
+          <a href="receipt.png">Recorded receipt</a>
+        </p>
+      </section>
+      <section>
+        <small>03 / Embedded onboarding</small>
+        <h2>Try it in a Stellar application</h2>
+        <p>
+          The hosted example uses a separate test pool with the same two assets.
+          The live receipt belongs to this pool. Each installation verifies its
+          own transactions.
+        </p>
+        <ul>
+          <li>
+            <a
+              href="https://stage.cardea.website/example/index.html?pool=e8e3ec6e-89a5-4045-904a-a99781d3231f"
+              >Community Pass application</a
+            >
+            · <a href="mobile.png">Mobile view</a>
+          </li>
+          <li>
+            <a
+              href="https://stage.cardea.website/receipt/c1b54d447b073466ff7ab920d0f6b8af21fbd30b5f9a73bdf554cfa1a154279f"
+              >Live receipt</a
+            >
+            ·
+            <a
+              href="https://horizon-testnet.stellar.org/transactions/c1b54d447b073466ff7ab920d0f6b8af21fbd30b5f9a73bdf554cfa1a154279f"
+              >Horizon transaction</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://github.com/glckfatih2018-prog/cardea/blob/main/docs/MONTH3.md"
+              >Integration guide</a
+            >
+            ·
+            <a href="https://github.com/glckfatih2018-prog/cardea"
+              >Source code</a
+            >
+          </li>
+        </ul>
+        <p class="note">
+          Live records depend on Testnet retention. The repository includes the
+          transaction envelopes and verification script for offline review.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

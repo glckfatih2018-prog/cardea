@@ -1,3 +1,5 @@
+import { reportCsv, type PoolReport } from "./report.ts";
+import type { PoolAsset } from "../../src/model.ts";
 import {
   t,
   getLanguage,
@@ -216,6 +218,111 @@ function Notice({ error, message }: { error?: string; message?: string }) {
     </p>
   ) : null;
 }
+function AssetDetails({ assets }: { assets?: PoolAsset[] }) {
+  return (
+    assets?.map((a) => (
+      <p className="address" key={a.sac}>
+        <strong>{a.code}</strong>
+        <br />
+        {t("Issuer address (G…)")} {a.issuer}
+        <br />
+        {t("SAC contract address (C…)")} {a.sac}
+      </p>
+    )) ?? null
+  );
+}
+function OutcomeReport({
+  pool,
+}: {
+  pool: { id: string; assets?: PoolAsset[] };
+}) {
+  const [r, setReport] = useState<PoolReport>();
+  const [failed, setFailed] = useState(false);
+  const net = useNetwork();
+  useEffect(() => {
+    let current = true;
+    setFailed(false);
+    api("/admin/pools/" + pool.id + "/report")
+      .then((x) => {
+        if (current) setReport(x);
+      })
+      .catch(() => {
+        if (current) {
+          setFailed(true);
+          setReport(undefined);
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [pool]);
+  if (failed) return <Notice error={t("Request failed")} />;
+  if (!r || r.id !== pool.id || r.network !== net?.name)
+    return <p>{t("Loading…")}</p>;
+  function download(report: PoolReport) {
+    const url = URL.createObjectURL(
+      new Blob([reportCsv(report)], { type: "text/csv;charset=utf-8" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "cardea-" + report.id + "-" + report.ledger + ".csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+  return (
+    <section className="panel outcomes">
+      <div className="actions">
+        <h3>{t("Pool report")}</h3>
+        <button className="secondary" onClick={() => download(r)}>
+          {t("Download CSV")}
+        </button>
+      </div>
+      <small>
+        {t(networkBadge(net))} · {t("Ledger")} {r.ledger}
+      </small>
+      <div className="stats">
+        {[
+          [t("Recipients"), r.participants],
+          [t("Active sponsorships"), r.active],
+          [t("Remaining slots"), r.slots ?? "∞"],
+          [t("Active reserve"), money(r.committed) + " XLM"],
+          [t("Fees paid"), money(r.fees) + " XLM"],
+          [t("Available reserve"), money(r.remaining) + " XLM"],
+        ].map(([label, value]) => (
+          <article key={label}>
+            <small>{label}</small>
+            <strong>{value}</strong>
+          </article>
+        ))}
+      </div>
+      <details>
+        <summary>
+          {t("Transaction records")} ({r.transactions.length})
+        </summary>
+        {r.transactions.map((tx) => (
+          <p key={tx.hash}>
+            {tx.kind} · {tx.state} · {money(tx.fee)} XLM ·{" "}
+            {tx.hash && (
+              <a
+                href={explorerLink(net, "tx", tx.hash)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {short(tx.hash)} ↗
+              </a>
+            )}
+          </p>
+        ))}
+      </details>
+      {pool.assets && (
+        <details>
+          <summary>{pool.assets.map((a) => a.code).join(" · ")}</summary>
+          <AssetDetails assets={pool.assets} />
+        </details>
+      )}
+    </section>
+  );
+}
 function Dashboard() {
   const net = useNetwork();
   const [csrf, setCsrf] = useState(""),
@@ -229,7 +336,10 @@ function Dashboard() {
     [target, setTarget] = useState(""),
     [bulkJobs, setBulkJobs] = useState<any[]>([]),
     [bulkKey, setBulkKey] = useState(() => crypto.randomUUID()),
-    [poolKind, setPoolKind] = useState<"account" | "usdc" | "custom">("usdc"),
+    [poolKind, setPoolKind] = useState<"account" | "usdc" | "custom" | "multi">(
+      "usdc",
+    ),
+    [assetCount, setAssetCount] = useState(2),
     [inviteRecipient, setInviteRecipient] = useState("");
   const refresh = async () => {
     const [d, jobs] = await Promise.all([
@@ -391,6 +501,18 @@ function Dashboard() {
                       feeCap: fd.get("feeCap"),
                       participantLimit: Number(fd.get("participantLimit")),
                       ...(poolKind === "account" ? { accountOnly: true } : {}),
+                      ...(poolKind === "multi"
+                        ? {
+                            assets: Array.from(
+                              { length: assetCount },
+                              (_, i) => ({
+                                code: String(fd.get("code" + i)).trim(),
+                                issuer: String(fd.get("issuer" + i)).trim(),
+                                sac: String(fd.get("sac" + i)).trim(),
+                              }),
+                            ),
+                          }
+                        : {}),
                       ...(poolKind === "custom"
                         ? {
                             asset: {
@@ -444,11 +566,64 @@ function Dashboard() {
                   <option value="usdc">
                     {t("USDC trustline and new account if needed")}
                   </option>
+                  <option value="multi">{t("Multiple Classic assets")}</option>
                   <option value="custom">
                     {t("Classic token trustline and new account if needed")}
                   </option>
                 </select>
               </label>
+              {poolKind === "multi" && (
+                <>
+                  {Array.from({ length: assetCount }, (_, i) => (
+                    <fieldset className="asset-line" key={i}>
+                      <legend>
+                        {t("Asset code")} {i + 1}
+                      </legend>
+                      <input
+                        name={"code" + i}
+                        required
+                        aria-label={t("Asset code") + " " + (i + 1)}
+                        pattern="[A-Za-z0-9]{1,12}"
+                        maxLength={12}
+                      />
+                      <label>
+                        {t("Issuer address (G…)")}
+                        <input
+                          name={"issuer" + i}
+                          required
+                          pattern="G[A-Z2-7]{55}"
+                        />
+                      </label>
+                      <label>
+                        {t("SAC contract address (C…)")}
+                        <input
+                          name={"sac" + i}
+                          required
+                          pattern="C[A-Z2-7]{55}"
+                        />
+                      </label>
+                    </fieldset>
+                  ))}
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={assetCount >= 8}
+                      onClick={() => setAssetCount(assetCount + 1)}
+                    >
+                      {t("Add asset")}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={assetCount <= 2}
+                      onClick={() => setAssetCount(assetCount - 1)}
+                    >
+                      {t("Remove last asset")}
+                    </button>
+                  </div>
+                </>
+              )}
               {poolKind === "custom" && (
                 <>
                   <label>
@@ -624,6 +799,7 @@ function Dashboard() {
                   <button disabled={busy}>{t("Save pool details")}</button>
                 </form>
               </details>
+              <OutcomeReport key={p.id} pool={p} />
               <div className="stats">
                 <article>
                   <small>{t("Active reserve")}</small>
@@ -1371,7 +1547,10 @@ function Onboard({ poolId }: { poolId?: string }) {
   const pending =
     statusForWallet && ["READY", "UNKNOWN"].includes(status.state);
   const accountOnly = request?.sponsorship === "account";
-  const assetLabel = request?.asset?.code ?? "USDC";
+  const assetLabel =
+    request?.assets?.map((a: PoolAsset) => a.code).join(" + ") ??
+    request?.asset?.code ??
+    "USDC";
   return (
     <main className="recipient">
       {poolId && (
@@ -1391,7 +1570,7 @@ function Onboard({ poolId }: { poolId?: string }) {
           <>
             {accountOnly
               ? t("Your Stellar account is ready to open.")
-              : request?.asset
+              : request?.asset || request?.assets
                 ? `${t("Ready for")} ${assetLabel}.`
                 : request
                   ? t("Ready for USDC.")
@@ -1407,11 +1586,17 @@ function Onboard({ poolId }: { poolId?: string }) {
             ? t(
                 "Your Stellar account is active. Your wallet remains under your control.",
               )
-            : request?.asset
-              ? `${t("Your account and trustline are active for")} ${assetLabel}. ${t("Your wallet remains under your control.")}`
-              : t(
-                  "Your account and USDC trustline are active. Your wallet remains under your control.",
-                )
+            : request?.assets?.length > 1
+              ? t("Your trustlines are active.") +
+                " " +
+                assetLabel +
+                ". " +
+                t("Your wallet remains under your control.")
+              : request?.asset || request?.assets
+                ? `${t("Your account and trustline are active for")} ${assetLabel}. ${t("Your wallet remains under your control.")}`
+                : t(
+                    "Your account and USDC trustline are active. Your wallet remains under your control.",
+                  )
           : t(
               "Your sponsor covers the reserve and network fee. Connect your own wallet, review the transaction and sign once.",
             )}
@@ -1440,6 +1625,22 @@ function Onboard({ poolId }: { poolId?: string }) {
               ? t("New account reserve only; no trustline or token transfer.")
               : `${t("Trustline reserve for")} ${assetLabel}`}
           </p>
+          <AssetDetails assets={request.assets} />
+          {request.reserve && request.maxFee && (
+            <div className="quote">
+              <p>
+                {t("Total sponsored reserve")}{" "}
+                <strong>{money(request.reserve)} XLM</strong>
+              </p>
+              <p>
+                {t("Maximum network fee")}{" "}
+                <strong>{money(request.maxFee)} XLM</strong>
+              </p>
+              <p>
+                {t("You pay")} <strong>0 XLM</strong>
+              </p>
+            </div>
+          )}
           {request.asset && (
             <p className="address">
               {t("SAC contract address (C…)")}: {request.asset.sac}
@@ -1513,6 +1714,11 @@ function Onboard({ poolId }: { poolId?: string }) {
       )}
       {success && (
         <div className="actions">
+          {status?.fee && (
+            <p>
+              {t("Fees paid")} {money(status.fee)} XLM
+            </p>
+          )}
           {poolId && status?.hash && (
             <a className="button" href={"/receipt/" + status.hash}>
               {t("View ledger receipt")}
@@ -1628,6 +1834,17 @@ function Documentation() {
       content: (
         <>
           <h2>{t("For organizations")}</h2>
+          <p>
+            {t(
+              "Choose two to eight Classic assets. Only missing trustlines are added. Download the pool report to check the reserves and fees.",
+            )}
+          </p>
+          <p>
+            <a href="/example/index.html">{t("Integration example")} ↗</a> ·{" "}
+            <a href="https://github.com/glckfatih2018-prog/cardea/blob/main/docs/MONTH3.md">
+              {t("Setup guide")} ↗
+            </a>
+          </p>
           <ol>
             <li>
               {t("Sign in at")} <a href="/organization">{t("the workspace")}</a>
@@ -2045,6 +2262,9 @@ function PublicPools() {
             <div className="pool-card-main">
               <PoolAccess pool={p} />
               <h2>{p.name}</h2>
+              {p.assets && (
+                <small>{p.assets.map((a) => a.code).join(" · ")}</small>
+              )}
               <p>
                 {p.description ||
                   t(
@@ -2103,15 +2323,19 @@ function PoolDetail({ poolId }: { poolId: string }) {
                       ? t(
                           "This pool sponsors a new Stellar account reserve and network fee.",
                         )
-                      : pool.asset
-                        ? `${t("This pool sponsors a Classic asset trustline reserve and network fee for")} ${pool.asset.code}.`
-                        : t(
-                            networkSpecificCopy(
-                              net,
-                              "This pool sponsors the reserve and network fee needed to set up a USDC trustline on the Stellar public network.",
-                              "This pool sponsors the reserve and network fee needed to set up a USDC trustline on Stellar testnet.",
-                            ),
-                          ))}
+                      : pool.assets
+                        ? t("Multiple Classic assets") +
+                          " · " +
+                          pool.assets.map((a) => a.code).join(", ")
+                        : pool.asset
+                          ? `${t("This pool sponsors a Classic asset trustline reserve and network fee for")} ${pool.asset.code}.`
+                          : t(
+                              networkSpecificCopy(
+                                net,
+                                "This pool sponsors the reserve and network fee needed to set up a USDC trustline on the Stellar public network.",
+                                "This pool sponsors the reserve and network fee needed to set up a USDC trustline on Stellar testnet.",
+                              ),
+                            ))}
                 </p>
               </section>
               <section>
@@ -2119,9 +2343,13 @@ function PoolDetail({ poolId }: { poolId: string }) {
                 <ul className="coverage-list">
                   {pool.sponsorship !== "account" && (
                     <li>
-                      {pool.asset
-                        ? `${pool.asset.code} ${t("trustline reserve")}`
-                        : t("USDC trustline reserve")}
+                      {pool.assets
+                        ? pool.assets.map((a) => a.code).join(", ") +
+                          " · " +
+                          t("trustline reserve")
+                        : pool.asset
+                          ? `${pool.asset.code} ${t("trustline reserve")}`
+                          : t("USDC trustline reserve")}
                     </li>
                   )}
                   <li>
@@ -2131,6 +2359,7 @@ function PoolDetail({ poolId }: { poolId: string }) {
                   </li>
                   <li>{t("Network transaction fee")}</li>
                 </ul>
+                <AssetDetails assets={pool.assets} />
                 {pool.asset && (
                   <p className="address">
                     {t("SAC contract address (C…)")}: {pool.asset.sac}

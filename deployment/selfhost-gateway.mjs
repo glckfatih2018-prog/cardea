@@ -87,6 +87,8 @@ export function createGateway({ secret, backend, countryLookup }) {
       });
       for (const name of responseHeaders)
         if (upstream.headers.has(name)) res.setHeader(name, upstream.headers.get(name));
+      if (req.method === "GET" && /^\/api\/onboarding\/widget\/[0-9a-f-]{36}$/.test(path))
+        res.setHeader("access-control-allow-origin", "*");
       const cookies = upstream.headers.getSetCookie();
       if (cookies.length) res.setHeader("set-cookie", cookies);
       res.statusCode = upstream.status;

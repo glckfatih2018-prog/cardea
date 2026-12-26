@@ -31,6 +31,15 @@ export const signingRequest = z
     target: z.string().optional(),
     trustlineOnly: z.boolean().optional(),
     accountOnly: z.boolean().optional(),
+    assets: z
+      .array(
+        z
+          .object({ code: z.string(), issuer: z.string(), sac: z.string() })
+          .strict(),
+      )
+      .min(1)
+      .max(8)
+      .optional(),
     asset: z
       .object({ code: z.string(), issuer: z.string(), sac: z.string() })
       .strict()
