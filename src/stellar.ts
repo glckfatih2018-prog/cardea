@@ -43,6 +43,7 @@ export type BuildInput = {
   trustlineOnly?: boolean;
   accountOnly?: boolean;
   asset?: PoolAsset;
+  assets?: PoolAsset[];
 };
 export function verifiedAsset(
   candidate: PoolAsset,
@@ -61,6 +62,31 @@ export function verifiedAsset(
     throw new Error("SAC address does not match asset and network");
   return asset;
 }
+export function verifiedAssets(list: PoolAsset[], profile: NetworkProfile) {
+  if (!Array.isArray(list) || !list.length || list.length > 8)
+    throw new Error("Invalid Classic asset count");
+  const ids = new Set<string>();
+  return list.map((a) => {
+    const asset = a.code === "USDC" ? usdc(profile) : verifiedAsset(a, profile);
+    if (
+      asset.getIssuer() !== a.issuer ||
+      asset.contractId(profile.passphrase) !== a.sac ||
+      ids.has(a.sac)
+    )
+      throw new Error("Invalid or duplicate Classic asset");
+    ids.add(a.sac);
+    return asset;
+  });
+}
+function lines(i: BuildInput, profile: NetworkProfile) {
+  if (i.asset && i.assets) throw new Error("Ambiguous asset selection");
+  const list = i.assets
+    ? verifiedAssets(i.assets, profile)
+    : [poolAsset(i.asset, profile)];
+  if (list.some((a) => a.getIssuer() === i.recipient))
+    throw new Error("Issuer cannot hold its own trustline");
+  return list;
+}
 export function poolAsset(
   asset: PoolAsset | undefined,
   profile: NetworkProfile,
@@ -71,9 +97,9 @@ export function onboarding(
   i: BuildInput,
   profile: NetworkProfile = TESTNET,
 ): Transaction {
-  if (i.accountOnly && (i.trustlineOnly || i.asset))
+  if (i.accountOnly && (i.trustlineOnly || i.asset || i.assets))
     throw new Error("Invalid account-only template");
-  const asset = i.accountOnly ? undefined : poolAsset(i.asset, profile);
+  const assets = i.accountOnly ? [] : lines(i, profile);
   let builder = new TransactionBuilder(new Account(i.channel, i.sequence), {
     fee: "0",
     networkPassphrase: profile.passphrase,
@@ -91,7 +117,7 @@ export function onboarding(
         startingBalance: "0",
       }),
     );
-  if (asset)
+  for (const asset of assets)
     builder = builder.addOperation(
       Operation.changeTrust({
         source: i.recipient,
@@ -126,12 +152,14 @@ export function maintenance(
         sponsoredId: i.sponsor,
       }),
     );
-  if (entries.trustline)
+  if (!entries.trustline && i.assets)
+    throw new Error("Unexpected asset selection");
+  for (const asset of entries.trustline ? lines(i, profile) : [])
     b = b.addOperation(
       Operation.revokeTrustlineSponsorship({
         source: i.sponsor,
         account: i.recipient,
-        asset: poolAsset(i.asset, profile),
+        asset,
       }),
     );
   if (entries.account)

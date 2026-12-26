@@ -1,0 +1,97 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f8f7f2;
+  color: #242a21;
+  font: 17px/1.6 system-ui;
+}
+main {
+  width: min(90%, 1080px);
+  margin: auto;
+}
+header,
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28px 0;
+  border-bottom: 1px solid #ced6c7;
+  gap: 16px;
+}
+header span {
+  font: 600 26px Georgia;
+}
+small,
+label {
+  font: 600 12px system-ui;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #6e725f;
+}
+section {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  align-items: center;
+  gap: 8%;
+  padding: 10vh 0;
+}
+h1 {
+  font: normal clamp(50px, 6vw, 84px)/1.06 Georgia;
+  letter-spacing: -0.055em;
+  margin: 24px 0;
+}
+em {
+  color: #926330;
+}
+p {
+  color: #52594b;
+}
+article {
+  min-width: 0;
+  border: 1px solid #ced6c7;
+  border-radius: 10px;
+  padding: clamp(16px, 3vw, 40px);
+  background: #fff;
+}
+strong {
+  font: 600 25px Georgia;
+  overflow-wrap: anywhere;
+}
+select {
+  display: block;
+  width: 100%;
+  font: inherit;
+  border: 1px solid #bcc5b4;
+  border-radius: 4px;
+  padding: 10px;
+  background: #fff;
+  margin: 8px 0 26px;
+}
+.cardea-action {
+  display: inline-block;
+  background: #324a2c;
+  color: white;
+  padding: 12px 24px;
+  border-radius: 5px;
+  text-decoration: none;
+}
+a {
+  color: #334b2d;
+}
+footer {
+  border-top: 1px solid #ced6c7;
+  border-bottom: none;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  section {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 32px 0;
+  }
+  header small {
+    max-width: 130px;
+  }
+}

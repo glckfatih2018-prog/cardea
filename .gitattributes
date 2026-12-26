@@ -1,2 +1,3 @@
 *.pdf binary
 *.mp4 binary
+web/public/evidence/month3/report.csv -text -diff

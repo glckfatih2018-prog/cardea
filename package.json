@@ -14,6 +14,8 @@
     "build": "tsc --noEmit && vite build",
     "start": "tsx src/main.ts",
     "test": "tsx --test tests/*.test.ts",
+    "test:month3": "tsx scripts/month3-testnet.ts",
+    "verify:month3": "tsx scripts/month3-verify.ts",
     "test:testnet": "tsx scripts/testnet.ts",
     "setup:testnet": "tsx scripts/setup-testnet.ts",
     "check": "tsc --noEmit",
@@ -49,5 +51,9 @@
     "prettier": "3.9.6",
     "typescript": "7.0.2",
     "vite": "8.4.0"
+  },
+  "overrides": {
+    "axios": "1.23.0",
+    "semver": "7.8.6"
   }
 }

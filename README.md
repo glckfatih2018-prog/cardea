@@ -2,13 +2,13 @@
 
 **Open a Stellar account without asking the recipient to buy XLM first.**
 
-Cardea is a self-hosted, open-source Stellar application. It runs on **testnet** by default; the Stellar public network is available only through an explicit, fail-closed configuration described in [Mainnet readiness](docs/MAINNET.md). A limited mainnet pilot is live at [cardea.website](https://cardea.website); it has completed real recipient onboarding, but has not received an independent security audit. An institution chooses eligible recipients, sponsors their account and USDC trustline reserves, and pays the transaction fee. Each recipient connects their own Freighter wallet and signs one fixed onboarding transaction. Their wallet remains theirs.
+Cardea is a self-hosted, open-source Stellar application. [cardea.website](https://cardea.website) currently runs on Stellar Testnet. The [month 3 guide](docs/MONTH3.md) covers multi-asset pools, downloadable reports and the onboarding component. Explore the [live example](https://stage.cardea.website/example/index.html?pool=e8e3ec6e-89a5-4045-904a-a99781d3231f) or [review the demo and ledger evidence](https://cardea.website/evidence/month3/index.html). Earlier mainnet pilot records are historical. See [Mainnet readiness](docs/MAINNET.md) for the separate public-network configuration.
 
 The reserve is locked in the sponsor's balance, not transferred to the recipient. At a 0.5-XLM base reserve, one account plus a USDC trustline requires three units: 1.5 XLM. Cardea reads the network reserve value. When recipients can cover their own reserve, the worker automatically releases sponsorship; another configured sponsor can also take it over without another recipient signature.
 
 ## What is implemented
 
-- CAP-33 sponsored account creation and USDC trustline, wrapped in a CAP-15 fee-bump.
+- CAP-33 sponsored account creation and zero to eight selected Classic trustlines, wrapped in a CAP-15 fee-bump.
 - Strict signed-body comparison and recipient-signature validation before institution co-signing.
 - PostgreSQL reservations, channel leases, durable submission outbox, replay-safe reconciliation and audit events.
 - Public and private operator pools, address allowlists, recipient-bound invitation links, reserve/fee limits and pause controls.
@@ -57,11 +57,11 @@ Operator → recipient allowlist + recipient-bound invitation
 Recipient wallet → one signature over the saved onboarding transaction
 API → verify exact signing payload and recipient signature
     → institution signatures + fee-bump → PostgreSQL durable outbox
-Worker → submit/reconcile by hash → confirmed account and USDC trustline
+Worker → submit/reconcile by hash → confirmed account and selected trustlines
        → monitor reserves → graduate or transfer sponsorship
 ```
 
-The inner transaction contains `BeginSponsoringFutureReserves`, `CreateAccount` with zero starting balance, `ChangeTrust` for the profile's fixed USDC issuer, and `EndSponsoringFutureReserves`. The server compares the **signature payload**, not the whole signed envelope (the signature necessarily changes the envelope), then validates the signature separately.
+The inner transaction starts with `BeginSponsoringFutureReserves`. New accounts include `CreateAccount` with zero starting balance. Each missing selected trustline adds one `ChangeTrust` operation. The transaction ends with `EndSponsoringFutureReserves`. The server compares the **signature payload**, not the whole signed envelope (the signature necessarily changes the envelope), then validates the signature separately.
 
 Pausing blocks new requests and co-signing. It cannot revoke a signature already issued to the network. Unknown submission outcomes retain their channel and reserve until reconciled. The sponsor, fee payer and channel keys are institution-owned and loaded from a private configuration file; the recipient key stays in Freighter.
 

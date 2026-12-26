@@ -56,6 +56,13 @@ export async function server(app: Cardea) {
   });
   f.addHook("onRequest", async (req, reply) => {
     const route = req.routeOptions.url ?? req.url.split("?")[0];
+    if (
+      route === "/cardea-join.js" ||
+      req.url.split("?")[0] === "/cardea-join.js"
+    ) {
+      reply.header("cross-origin-resource-policy", "cross-origin");
+      reply.header("access-control-allow-origin", "*");
+    }
     if (!route.startsWith("/api")) return;
     reply.header("Cache-Control", "no-store");
     if (
@@ -173,6 +180,10 @@ export async function server(app: Cardea) {
     reply.clearCookie("cardea_session", { path: "/" });
     return { ok: true };
   });
+  f.get("/api/admin/pools/:id/report", async (req, reply) => {
+    reply.header("cache-control", "private, no-store");
+    return app.report(z.object({ id: z.string().uuid() }).parse(req.params).id);
+  });
   f.get("/api/admin/dashboard", () => app.dashboard());
   f.post("/api/admin/pools", async (req) => {
     const b = z
@@ -190,6 +201,19 @@ export async function server(app: Cardea) {
         cap: amount,
         feeCap: amount,
         accountOnly: z.boolean().optional(),
+        assets: z
+          .array(
+            z
+              .object({
+                code: z.string().min(1).max(12),
+                issuer: publicAddress,
+                sac: z.string().regex(/^C[A-Z2-7]{55}$/),
+              })
+              .strict(),
+          )
+          .min(2)
+          .max(8)
+          .optional(),
         asset: z
           .object({
             code: z.string().min(1).max(12),
@@ -208,7 +232,7 @@ export async function server(app: Cardea) {
       b.feeCap,
       b.description,
       b.participantLimit,
-      { accountOnly: b.accountOnly, asset: b.asset },
+      { accountOnly: b.accountOnly, asset: b.asset, assets: b.assets },
     );
   });
   f.post("/api/admin/pools/:id/profile", async (req) => {
@@ -222,6 +246,22 @@ export async function server(app: Cardea) {
       .strict()
       .parse(req.body);
     return app.profile(p.id, b.name, b.description, b.participantLimit);
+  });
+  // Only the public widget metadata is embeddable. Never forward credentials.
+  f.get("/api/onboarding/widget/:id", async (req, reply) => {
+    reply.header("access-control-allow-origin", "*");
+    const pool = await app.directory(z.object({ id }).parse(req.params).id);
+    if (Array.isArray(pool) || pool.access !== "public")
+      throw new Problem(404, "Pool unavailable");
+    return {
+      id: pool.id,
+      name: pool.name,
+      availability: pool.availability,
+      network: app.networkProfile.name,
+      assets:
+        pool.assets?.map((a) => a.code) ??
+        (pool.sponsorship === "account" ? [] : [pool.asset?.code ?? "USDC"]),
+    };
   });
   f.get("/api/onboarding/directory", () => app.directory());
   f.get("/api/onboarding/directory/:id", (req) =>

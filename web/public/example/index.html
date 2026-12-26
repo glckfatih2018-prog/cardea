@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Community Pass · Cardea integration</title>
+    <link rel="stylesheet" href="/example/example.css" />
+    <script src="/cardea-join.js" defer></script>
+    <script src="/example/example.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span>Community Pass</span> <small>Stellar application demo</small>
+      </header>
+      <section>
+        <div>
+          <small>01 &nbsp; / &nbsp; Membership</small>
+          <h1>Get your wallet <em>ready.</em></h1>
+          <p>
+            Choose a sponsor and review the reserve and fee in Cardea. Sign once
+            in your wallet, then open your receipt.
+          </p>
+          <p>
+            Only the listed reserves and network fee are sponsored. No tokens
+            are distributed.
+          </p>
+        </div>
+        <article>
+          <label for="pool">Sponsorship pool</label
+          ><select id="pool" disabled></select>
+          <div id="join" role="status">Finding public pools…</div>
+        </article>
+      </section>
+      <footer>
+        <a href="/docs">Cardea documentation ↗</a
+        ><a href="/receive">Explore pools →</a>
+      </footer>
+    </main>
+  </body>
+</html>

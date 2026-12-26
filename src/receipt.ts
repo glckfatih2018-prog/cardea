@@ -103,15 +103,21 @@ function entrySponsors(
   asset: PoolAsset | undefined,
   issuer: string,
 ) {
-  const expected = asset ?? { code: "USDC", issuer };
-  const trustlines = account.balances.filter(
-    (b) => b.asset_code === expected.code && b.asset_issuer === expected.issuer,
-  );
-  if (trustlines.length > 1) return null;
-  return [
-    ...(intent.trustlineOnly ? [] : [account.sponsor ?? ""]),
-    ...(intent.accountOnly ? [] : [trustlines[0]?.sponsor ?? ""]),
-  ];
+  const sponsors: string[] = intent.trustlineOnly
+    ? []
+    : [account.sponsor ?? ""];
+  if (!intent.accountOnly)
+    for (const expected of intent.assets ?? [
+      asset ?? { code: "USDC", issuer },
+    ]) {
+      const matches = account.balances.filter(
+        (b) =>
+          b.asset_code === expected.code && b.asset_issuer === expected.issuer,
+      );
+      if (matches.length > 1) return null;
+      sponsors.push(matches[0]?.sponsor ?? "");
+    }
+  return sponsors;
 }
 
 /** Read-only receipt: no caller-provided address, pool id, or network. */

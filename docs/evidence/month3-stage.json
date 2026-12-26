@@ -1,0 +1,57 @@
+{
+  "origin": "https://stage.cardea.website",
+  "meta": {
+    "id": "e8e3ec6e-89a5-4045-904a-a99781d3231f",
+    "name": "Community Pass · M3CARD + M3PASS",
+    "availability": "open",
+    "network": "testnet",
+    "assets": [
+      "M3CARD",
+      "M3PASS"
+    ]
+  },
+  "assets": [
+    {
+      "code": "M3CARD",
+      "issuer": "GDRXUPHDZYV5B36RSMW3A6SMIQGODRHRUEFGWZT6REIOQEWPBPDO3DMZ",
+      "sac": "CATH2J3NELRZX577ERGU3Z2PQLXFRXRNSJM5IZUYN7TVTMEKUBONGFNY"
+    },
+    {
+      "code": "M3PASS",
+      "issuer": "GDRXUPHDZYV5B36RSMW3A6SMIQGODRHRUEFGWZT6REIOQEWPBPDO3DMZ",
+      "sac": "CACQVFPRGTFPXK2JO22WX2ILNUKR5VKM3HKXIYQW23AYOJRAANGJRE5E"
+    }
+  ],
+  "report": {
+    "id": "e8e3ec6e-89a5-4045-904a-a99781d3231f",
+    "network": "testnet",
+    "ledger": 6454704,
+    "participants": 1,
+    "pendingParticipants": 0,
+    "active": 1,
+    "committed": "20000000",
+    "held": "0",
+    "cap": "200000000",
+    "remaining": "180000000",
+    "slots": 9,
+    "fees": "600",
+    "transactions": [
+      {
+        "kind": "onboard",
+        "ledger": 6454703,
+        "hash": "c1b54d447b073466ff7ab920d0f6b8af21fbd30b5f9a73bdf554cfa1a154279f",
+        "fee": "600",
+        "state": "CONFIRMED"
+      }
+    ]
+  },
+  "receipt": {
+    "hash": "c1b54d447b073466ff7ab920d0f6b8af21fbd30b5f9a73bdf554cfa1a154279f",
+    "network": "testnet",
+    "recipient": "GCKHJ3QT3VVGVSAII3JYFK4ALBVCRWBKR5BD4HQW4ZFH2GI5HWSRKNMO",
+    "ledger": 6454703,
+    "observedLedger": 6454704,
+    "state": "successful"
+  },
+  "verifiedAt": "2026-12-26T14:59:44.862Z"
+}
